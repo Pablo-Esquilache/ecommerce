@@ -4,6 +4,16 @@ let carrito = JSON.parse(localStorage.getItem('cart')) || [];
 let globalConfig = null;
 let userCurrency = localStorage.getItem('currency') || null;
 
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 async function detectCurrency() {
     if (userCurrency) return;
     try {
@@ -83,27 +93,42 @@ document.addEventListener('DOMContentLoaded', () => {
 
 async function checkMercadoPagoReturn() {
     const urlParams = new URLSearchParams(window.location.search);
+    const pago = urlParams.get('pago');
+    const pedidoId = urlParams.get('pedido') || urlParams.get('external_reference');
     const status = urlParams.get('status');
-    const externalRef = urlParams.get('external_reference');
-    
-    if (status === 'success' && externalRef) {
-        try {
-            // Opcional: Llamar a nuestro propio webhook localmente para forzar el update (ideal para dev local sin ngrok)
-            await fetch(`${API_URL}/webhooks/mercadopago/return?status=${status}&external_reference=${externalRef}`);
-            
-            alert("¡Pago exitoso! Tu orden #" + externalRef + " ha sido confirmada.");
-            carrito = [];
-            saveCart();
-            window.history.replaceState({}, document.title, "/");
-        } catch(e) { console.error('Error verificando pago:', e); }
-    } else if (status === 'failure') {
-        alert("El pago no ha sido procesado correctamente.");
+
+    if (pago === 'exitoso' || status === 'success' || status === 'approved') {
+        const refTxt = pedidoId ? ` (Pedido #${pedidoId})` : '';
+        alert(`¡Gracias por tu compra!${refTxt} Estamos procesando la acreditación de tu pago. Recibirás un correo electrónico en cuanto se confirme.`);
+        carrito = [];
+        saveCart();
         window.history.replaceState({}, document.title, "/");
-    } else if (status === 'pending') {
-        alert("Tu pago está pendiente de aprobación. Te avisaremos cuando se confirme.");
+    } else if (pago === 'pendiente' || status === 'pending') {
+        alert("Tu pago está pendiente de aprobación. Te notificaremos por correo cuando se acredite.");
+        window.history.replaceState({}, document.title, "/");
+    } else if (pago === 'fallido' || pago === 'error' || status === 'failure') {
+        alert("El pago no pudo completarse. Podés intentar nuevamente desde tu carrito.");
         window.history.replaceState({}, document.title, "/");
     }
 }
+
+// Botón de Arrepentimiento (Resolución 424/2020)
+window.irABotonArrepentimiento = function(e) {
+    if (e) e.preventDefault();
+    const contactoSec = document.getElementById('contacto');
+    const asuntoInput = document.getElementById('contacto-asunto');
+    const mensajeInput = document.getElementById('contacto-mensaje');
+    if (contactoSec) {
+        if (asuntoInput) asuntoInput.value = 'Solicitud de Arrepentimiento de Compra';
+        if (mensajeInput && !mensajeInput.value.trim()) {
+            mensajeInput.value = 'Hola, deseo ejercer mi derecho de arrepentimiento sobre el pedido Nº: ';
+        }
+        contactoSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (mensajeInput) mensajeInput.focus();
+    } else {
+        window.location.href = '/#contacto';
+    }
+};
 
 // Mobile Menu
 function toggleMenu() {
@@ -116,13 +141,48 @@ async function fetchProductos() {
         const response = await fetch(`${API_URL}/productos`);
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Server Error');
-        productos = data;
+        productos = Array.isArray(data) ? data : [];
         renderProductos(productos);
+        actualizarSchemaProductos(productos);
         validarCarrito(productos); // Silenciosamente corrige precios viejos
     } catch (error) {
         console.error('Error cargando productos:', error);
-        document.getElementById('grid-productos').innerHTML = `<p style="color:red">Error al cargar productos: ${error.message}</p>`;
+        const gridEl = document.getElementById('productos-dinamicos-container') || document.getElementById('grid-productos');
+        if (gridEl) gridEl.innerHTML = `<p style="color:red">Error al cargar productos: ${escapeHtml(error.message)}</p>`;
     }
+}
+
+function actualizarSchemaProductos(lista) {
+    if (!Array.isArray(lista) || lista.length === 0) return;
+    let script = document.getElementById('schema-productos-jsonld');
+    if (!script) {
+        script = document.createElement('script');
+        script.type = 'application/ld+json';
+        script.id = 'schema-productos-jsonld';
+        document.head.appendChild(script);
+    }
+    const items = lista.slice(0, 20).map((p, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        item: {
+            '@type': 'Product',
+            name: p.nombre,
+            image: p.imagen_1 || undefined,
+            offers: {
+                '@type': 'Offer',
+                priceCurrency: 'ARS',
+                price: Number(p.precio) || 0,
+                availability: (p.tipo_producto === 'digital' || Number(p.stock) > 0)
+                    ? 'https://schema.org/InStock'
+                    : 'https://schema.org/OutOfStock'
+            }
+        }
+    }));
+    script.textContent = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'ItemList',
+        itemListElement: items
+    });
 }
 
 // Obtener categorías dinámicas de la API
@@ -228,18 +288,19 @@ function renderSeccionProductos(parentContainer, titulo, productos, currentPage,
         const img = prod.imagen_1 || 'https://via.placeholder.com/250';
         const card = document.createElement('div');
         card.className = 'producto-card';
+        const safeName = escapeHtml(prod.nombre);
         card.innerHTML = `
             <a href="/producto.html?id=${prod.id}" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; height: 100%;">
                 <div class="producto-img-container">
-                    <img src="${img}" alt="${prod.nombre}" loading="lazy">
+                    <img src="${escapeHtml(img)}" alt="${safeName}" loading="lazy">
                 </div>
                 <div class="producto-info">
-                    <h3>${prod.nombre}</h3>
+                    <h3>${safeName}</h3>
                     ${renderPriceHTML(prod)}
                 </div>
             </a>
             <div style="padding: 0 20px 20px;">
-                <button class="btn btn-block btn-add" onclick="agregarAlCarrito(${prod.id}, '${prod.nombre.replace(/'/g, "\\'")}', ${prod.precio}, ${parseFloat(prod.precio_usd) || 0}, '${img}', '${prod.tipo_producto || 'fisico'}')">
+                <button class="btn btn-block btn-add" onclick="agregarAlCarrito(${prod.id}, '${escapeHtml(prod.nombre).replace(/'/g, "\\'")}', ${prod.precio}, ${parseFloat(prod.precio_usd) || 0}, '${escapeHtml(img)}', '${escapeHtml(prod.tipo_producto || 'fisico')}')">
                     Agregar al Carrito
                 </button>
             </div>

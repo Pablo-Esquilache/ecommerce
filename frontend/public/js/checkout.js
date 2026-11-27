@@ -62,9 +62,24 @@ document.addEventListener('DOMContentLoaded', () => {
 let subtotalCheckout = 0;
 let costoEnvioFinal = 0;
 
+function esProductoFisico(item) {
+    return !item || item.tipo_producto !== 'digital';
+}
+
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function renderSummary() {
     let carrito = JSON.parse(localStorage.getItem('cart')) || [];
     const container = document.getElementById('checkout-items');
+    container.innerHTML = '';
     subtotalCheckout = 0;
     let hayDigital = false;
     let hayFisico = false;
@@ -72,14 +87,14 @@ function renderSummary() {
     const sign = isUSD ? 'USD $' : '$';
     
     carrito.forEach(item => {
-        if (item.tipo_producto === 'digital') hayDigital = true;
+        if (!esProductoFisico(item)) hayDigital = true;
         else hayFisico = true;
         
         let price = isUSD && parseFloat(item.precio_usd) > 0 ? parseFloat(item.precio_usd) : parseFloat(item.precio);
         subtotalCheckout += price * item.cantidad;
         container.innerHTML += `
             <div class="summary-item">
-                <span>${item.cantidad}x ${item.nombre}</span>
+                <span>${item.cantidad}x ${escapeHtml(item.nombre)}</span>
                 <span>${sign}${(price * item.cantidad).toFixed(2)}</span>
             </div>
         `;
@@ -182,19 +197,18 @@ async function calcularEnvio() {
                 seleccionarOpcionEnvio(data.opciones[0].costo, data.opciones[0].nombre, data.opciones[0].id);
             }
         } else {
-            // Mostrar fallback (A convenir)
-            console.error("Error devuelto por el servidor:", data.error || data.message || 'Error desconocido');
+            // Mostrar fallback limpio (A convenir con el vendedor)
+            console.warn("Cotización no disponible:", data.error || data.message || 'Servicio desactivado');
             opcionesLista.innerHTML = `
-                <div style="padding: 10px; border: 1px solid #ddd; border-radius: 4px; background:#fff3cd; color:#856404;">
-                    <p style="margin:0 0 10px 0;"><i class="fas fa-info-circle"></i> A convenir con el vendedor</p>
-                    <label style="display:flex; align-items:center; cursor:pointer; margin:0;">
-                        <input type="radio" name="opcion_envio" id="envio_convenir" value="0" checked onchange="seleccionarOpcionEnvio(0, 'A convenir con el vendedor', 'A convenir')">
-                        <span style="margin-left: 8px;">Pagaré el envío luego de la compra</span>
+                <div style="padding: 12px; border: 1px solid #f0c36d; border-radius: 6px; background:#fff8e1; color:#795548;">
+                    <p style="margin:0 0 8px 0; font-weight:600;"><i class="fas fa-info-circle"></i> Envío a convenir con el vendedor</p>
+                    <label style="display:flex; align-items:center; cursor:pointer; margin:0; font-size:14px;">
+                        <input type="radio" name="opcion_envio" id="envio_convenir" value="0" checked onchange="seleccionarOpcionEnvio(0, 'A convenir con el vendedor', 'A_CONVENIR')">
+                        <span style="margin-left: 8px;">El costo del envío se coordinará directamente luego de la compra ($0 en este paso).</span>
                     </label>
-                    <p style="font-size: 11px; color: red; margin-top: 10px;"><strong>Error (Solo para debug):</strong> ${data.error || data.message || 'No se devolvió un error específico'}</p>
                 </div>
             `;
-            seleccionarOpcionEnvio(0, 'A convenir con el vendedor', 'A convenir');
+            seleccionarOpcionEnvio(0, 'A convenir con el vendedor', 'A_CONVENIR');
             return;
         }
     } catch (e) {
@@ -225,8 +239,8 @@ async function procesarCheckout(e) {
     e.preventDefault();
     const carrito = JSON.parse(localStorage.getItem('cart')) || [];
     
-    const hayFisico = carrito.some(item => item.tipo_producto !== 'digital');
-    const hayDigital = carrito.some(item => item.tipo_producto === 'digital');
+    const hayFisico = carrito.some(esProductoFisico);
+    const hayDigital = carrito.some(item => !esProductoFisico(item));
     
     const cliente = {
         nombre: document.getElementById('nombre').value,

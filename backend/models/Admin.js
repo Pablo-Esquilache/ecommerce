@@ -5,6 +5,7 @@ async function ensureOtpColumn() {
     if (checkedOtpColumn) return;
     try {
         await db.query(`ALTER TABLE administradores ADD COLUMN IF NOT EXISTS otp_code VARCHAR(10);`);
+        await db.query(`ALTER TABLE administradores ADD COLUMN IF NOT EXISTS otp_expires TIMESTAMP;`);
         await db.query(`ALTER TABLE administradores ADD COLUMN IF NOT EXISTS reset_token VARCHAR(255);`);
         await db.query(`ALTER TABLE administradores ADD COLUMN IF NOT EXISTS reset_token_expires TIMESTAMP;`);
         checkedOtpColumn = true;
@@ -47,15 +48,15 @@ const Admin = {
     await db.query(query, [hashedPassword, id]);
   },
   
-  setOtp: async (id, otp) => {
+  setOtp: async (id, otp, expires) => {
     await ensureOtpColumn();
-    const query = 'UPDATE administradores SET otp_code = $1 WHERE id = $2';
-    await db.query(query, [otp, id]);
+    const query = 'UPDATE administradores SET otp_code = $1, otp_expires = $2 WHERE id = $3';
+    await db.query(query, [otp, expires, id]);
   },
   
   clearOtp: async (id) => {
     await ensureOtpColumn();
-    const query = 'UPDATE administradores SET otp_code = NULL WHERE id = $1';
+    const query = 'UPDATE administradores SET otp_code = NULL, otp_expires = NULL WHERE id = $1';
     await db.query(query, [id]);
   },
   
@@ -70,6 +71,9 @@ const Admin = {
     const recientesQ = "SELECT id, total, estado, metodo_pago, creado_en FROM pedidos WHERE DATE(creado_en AT TIME ZONE 'UTC' AT TIME ZONE 'America/Argentina/Buenos_Aires') = (CURRENT_TIMESTAMP AT TIME ZONE 'America/Argentina/Buenos_Aires')::date ORDER BY id DESC";
     const { rows: recientes } = await db.query(recientesQ);
     stats.pedidosRecientes = recientes;
+    const pendientesViejosQ = "SELECT id, total, creado_en FROM pedidos WHERE estado = 'pendiente' AND creado_en < (NOW() - INTERVAL '72 hours') ORDER BY id ASC";
+    const { rows: pendientesViejos } = await db.query(pendientesViejosQ);
+    stats.pendientesViejos = pendientesViejos;
     return stats;
   },
 

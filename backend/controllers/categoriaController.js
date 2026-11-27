@@ -137,11 +137,25 @@ exports.deleteSubcategoriaByName = async (req, res) => {
 };
 
 const supabase = require("../config/supabase");
+
+function getExtFromMime(file) {
+  const mimeMap = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif'
+  };
+  if (file && file.mimetype && mimeMap[file.mimetype]) {
+    return mimeMap[file.mimetype];
+  }
+  return (file?.originalname || '').split('.').pop().replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'jpg';
+}
+
 async function uploadToSupabase(file, bucket = "productos") {
     if (!file) return null;
     const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1E9);
-    const ext = (file.originalname || "").split(".").pop().replace(/[^a-zA-Z0-9]/g, "");
-    const filename = uniqueSuffix + "." + (ext || "bin");
+    const ext = getExtFromMime(file);
+    const filename = uniqueSuffix + "." + ext;
     
     const { data, error } = await supabase
       .storage

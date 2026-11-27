@@ -43,12 +43,25 @@ const simularEnvio = (opciones) => {
     console.log('----------------------------------------\n');
 };
 
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+const DEFAULT_FROM = process.env.EMAIL_FROM || process.env.EMAIL_USER || '"Tienda Online" <noreply@tienda.com>';
+
 const getHtmlTemplate = (titulo, contenido) => {
     const publicUrl = process.env.PUBLIC_URL || 'https://tumarca.com';
+    const storeName = process.env.STORE_NAME || 'Tienda Online';
     return `
     <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #f9f9f9; padding: 20px; border-radius: 8px;">
         <div style="text-align: center; padding-bottom: 20px; border-bottom: 2px solid #2C3E50;">
-            <h1 style="color: #2C3E50; margin: 0; font-size: 24px;">E-Shopper</h1>
+            <h1 style="color: #2C3E50; margin: 0; font-size: 24px;">${escapeHtml(storeName)}</h1>
         </div>
         <div style="background-color: #ffffff; padding: 30px; border-radius: 8px; margin-top: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
             <h2 style="color: #2C3E50; margin-top: 0;">${titulo}</h2>
@@ -57,7 +70,7 @@ const getHtmlTemplate = (titulo, contenido) => {
             </div>
         </div>
         <div style="text-align: center; margin-top: 20px; color: #999999; font-size: 12px;">
-            <p>© ${new Date().getFullYear()} E-Shopper. Todos los derechos reservados.</p>
+            <p>© ${new Date().getFullYear()} ${escapeHtml(storeName)}. Todos los derechos reservados.</p>
             <p><a href="${publicUrl}" style="color: #3498db; text-decoration: none;">Visitar Tienda</a></p>
         </div>
     </div>
@@ -73,25 +86,36 @@ const enviarOConsola = async (mailOptions) => {
             return info;
         } catch (e) {
             console.error(`❌ [EmailService ERROR CRÍTICO SMTP] No se pudo enviar correo a ${mailOptions.to}. Detalle:`, e.message || e);
+            if (process.env.SENTRY_DSN) {
+                try { const Sentry = require('@sentry/node'); Sentry.captureException(e); } catch (_) {}
+            }
             console.log('⚠️ [EmailService] Falló el envío real. Mostrando simulación de respaldo:');
             simularEnvio(mailOptions);
+            throw e;
         }
     } else {
         simularEnvio(mailOptions);
+        return { simulated: true };
     }
 };
 
 const emailService = {
     enviarCorreoContacto: async (nombre, email, asunto, mensaje) => {
+        const adminEmail = await getAdminEmail();
+        const nomEsc = escapeHtml(nombre);
+        const emailEsc = escapeHtml(email);
+        const asuntoEsc = escapeHtml(asunto);
+        const msgEsc = escapeHtml(mensaje).replace(/\n/g, '<br>');
         const mailOptions = {
-            from: process.env.EMAIL_FROM || process.env.EMAIL_USER || '"Tienda Online" <noreply@tienda.com>',
-            to: process.env.EMAIL_CONTACTO || process.env.EMAIL_FROM || 'admin@tienda.com',
-            subject: `Nuevo mensaje de contacto: ${asunto}`,
+            from: DEFAULT_FROM,
+            to: adminEmail,
+            replyTo: email,
+            subject: `Nuevo mensaje de contacto: ${asuntoEsc}`,
             html: getHtmlTemplate('Nuevo Mensaje de Contacto', `
-                <p><strong>Nombre:</strong> ${nombre}</p>
-                <p><strong>Email:</strong> ${email}</p>
+                <p><strong>Nombre:</strong> ${nomEsc}</p>
+                <p><strong>Email:</strong> ${emailEsc}</p>
                 <div style="padding: 15px; background-color: #f1f2f6; border-left: 4px solid #3498db; margin-top: 15px;">
-                    ${mensaje.replace(/\n/g, '<br>')}
+                    ${msgEsc}
                 </div>
             `)
         };
@@ -339,6 +363,27 @@ const emailService = {
                     <p style="margin:0; font-size: 18px;">Stock restante: <strong>${stockRestante} unidades</strong></p>
                 </div>
                 <p>Por favor, revisa tu Panel de Administrador para reponer el inventario pronto y no perder ventas.</p>
+            `)
+        };
+        await enviarOConsola(mailOptions);
+    },
+
+    enviarAlertaPagoPedidoCancelado: async (pedidoData, paymentInfo) => {
+        const adminEmail = await getAdminEmail();
+        const monto = paymentInfo ? paymentInfo.transaction_amount : pedidoData.total;
+        const mailOptions = {
+            from: DEFAULT_FROM,
+            to: adminEmail,
+            subject: `🚨 ALERTA: Pago recibido para Pedido #${pedidoData.id} CANCELADO`,
+            html: getHtmlTemplate('Atención: Pago sobre Pedido Cancelado', `
+                <p>Se ha recibido una notificación de pago en Mercado Pago por <strong>$${monto}</strong> para el <strong>Pedido #${pedidoData.id}</strong>.</p>
+                <div style="background-color: #fee2e2; border: 1px solid #fca5a5; padding: 15px; border-radius: 6px; margin: 15px 0; color: #991b1b;">
+                    <p style="margin:0; font-weight:bold; font-size:16px;">ESTADO ACTUAL: CANCELADO</p>
+                    <p style="margin:6px 0 0; font-size:14px;">El stock de los productos NO fue alterado automáticamente para evitar inconsistencias de inventario.</p>
+                </div>
+                <p><strong>Email del cliente:</strong> ${escapeHtml(pedidoData.email || 'No registrado')}</p>
+                <p><strong>ID de Pago Mercado Pago:</strong> ${escapeHtml(paymentInfo ? paymentInfo.id : 'N/A')}</p>
+                <p>Por favor, ingresá al Panel de Administrador o contactá al comprador para coordinar la reapertura manual del pedido o realizar el reembolso correspondiente.</p>
             `)
         };
         await enviarOConsola(mailOptions);

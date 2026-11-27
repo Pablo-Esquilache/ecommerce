@@ -11,7 +11,11 @@ const authMiddleware = (req, res, next) => {
 
   try {
     const secret = process.env.JWT_SECRET;
-    const decoded = jwt.verify(token, secret);
+    if (!secret) {
+      console.error('🚨 [AuthMiddleware] JWT_SECRET no está configurado.');
+      return res.status(500).json({ error: 'Error de configuración de autenticación.' });
+    }
+    const decoded = jwt.verify(token, secret, { algorithms: ['HS256'] });
     req.user = decoded;
     // req.user contendrá { id, email, rol, iat, exp }
     next();

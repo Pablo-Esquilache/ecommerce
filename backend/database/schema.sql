@@ -30,6 +30,10 @@ CREATE TABLE "administradores" (
   "email" VARCHAR(100) UNIQUE NOT NULL,
   "password" VARCHAR(255) NOT NULL,
   "nombre" VARCHAR(100) NOT NULL,
+  "otp_code" VARCHAR(10),
+  "otp_expires" TIMESTAMP,
+  "reset_token" VARCHAR(255),
+  "reset_token_expires" TIMESTAMP,
   "creado_en" TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -67,6 +71,7 @@ CREATE TABLE "productos" (
   "tipo_producto" VARCHAR(50) DEFAULT 'fisico',
   "archivo_digital" VARCHAR(255),
   "video_url" VARCHAR(255),
+  "activo" BOOLEAN DEFAULT true,
   "creado_en" TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -77,10 +82,18 @@ CREATE TABLE "pedidos" (
   "subtotal" DECIMAL(10, 2) NOT NULL,
   "costo_envio" DECIMAL(10, 2) NOT NULL,
   "total" DECIMAL(10, 2) NOT NULL,
-  "estado" VARCHAR(50) NOT NULL DEFAULT 'pendiente', -- pendiente, pagado, enviado, entregado
-  "metodo_pago" VARCHAR(50) NOT NULL, -- mercadopago, transferencia
+  "estado" VARCHAR(50) NOT NULL DEFAULT 'pendiente', -- pendiente, pagado, preparando_envio, enviado, entregado, cancelado
+  "metodo_pago" VARCHAR(50) NOT NULL, -- mercadopago, transferencia, transferencia_usd
+  "metodo_envio" VARCHAR(100),
   "preferencia_mp_id" VARCHAR(255),
   "tracking_number" VARCHAR(255),
+  "direccion_envio" VARCHAR(255),
+  "ciudad_envio" VARCHAR(100),
+  "provincia_envio" VARCHAR(100),
+  "cp_envio" VARCHAR(20),
+  "nombre_receptor" VARCHAR(200),
+  "telefono_receptor" VARCHAR(50),
+  "email_pago_enviado" BOOLEAN DEFAULT FALSE,
   "creado_en" TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY ("cliente_id") REFERENCES "clientes" ("id") ON DELETE RESTRICT
 );
@@ -148,4 +161,28 @@ CREATE INDEX IF NOT EXISTS idx_detalles_producto_id ON detalles_pedido(producto_
 CREATE INDEX IF NOT EXISTS idx_productos_categoria ON productos(categoria);
 CREATE INDEX IF NOT EXISTS idx_productos_subcategoria ON productos(subcategoria);
 CREATE INDEX IF NOT EXISTS idx_pedidos_tracking ON pedidos(tracking_number);
+
+-- ============================================================
+-- STORAGE Y BUCKETS EN SUPABASE
+-- ============================================================
+
+-- 1. Bucket público para fotos de productos y categorías
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('productos', 'productos', true)
+ON CONFLICT (id) DO NOTHING;
+
+-- 2. Bucket privado para archivos descargables de productos digitales
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('digitales', 'digitales', false)
+ON CONFLICT (id) DO NOTHING;
+
+-- 3. Políticas de Acceso RLS para Storage de Supabase
+DROP POLICY IF EXISTS "Acceso publico imagenes productos" ON storage.objects;
+CREATE POLICY "Acceso publico imagenes productos"
+ON storage.objects FOR SELECT
+USING (bucket_id = 'productos');
+
+-- Restricción de seguridad para Supabase: Deshabilitar acceso anónimo público por PostgREST API
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;
 

@@ -5,7 +5,17 @@ const categoriaController = require('../controllers/categoriaController');
 const authMiddleware = require('../middlewares/authMiddleware');
 
 const storage = multer.memoryStorage();
-const upload = multer({ storage: storage });
+const ALLOWED_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const upload = multer({
+  storage: storage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
+  fileFilter: (req, file, cb) => {
+    if (ALLOWED_IMAGE_MIMES.includes(file.mimetype)) {
+      return cb(null, true);
+    }
+    cb(new Error('Solo se permiten archivos de imagen válidos (JPG, PNG, WEBP, GIF).'));
+  }
+});
 const uploadCatImages = upload.fields([{ name: 'imagen', maxCount: 1 }]);
 
 router.get('/', categoriaController.getAll);

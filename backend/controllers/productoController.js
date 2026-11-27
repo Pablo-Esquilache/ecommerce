@@ -1,11 +1,27 @@
 const Producto = require('../models/Producto');
 const supabase = require('../config/supabase');
 
+function getExtFromMime(file) {
+  const mimeMap = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'application/pdf': 'pdf',
+    'application/zip': 'zip',
+    'application/x-zip-compressed': 'zip'
+  };
+  if (file && file.mimetype && mimeMap[file.mimetype]) {
+    return mimeMap[file.mimetype];
+  }
+  return (file?.originalname || '').split('.').pop().replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'bin';
+}
+
 async function uploadToSupabase(file, bucket = 'productos') {
   if (!file) return null;
   const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-  const ext = (file.originalname || '').split('.').pop().replace(/[^a-zA-Z0-9]/g, '');
-  const filename = `${uniqueSuffix}.${ext || 'bin'}`;
+  const ext = getExtFromMime(file);
+  const filename = `${uniqueSuffix}.${ext}`;
   
   console.log("=== DEBUG UPLOAD ===");
   console.log("Supabase URL:", process.env.SUPABASE_URL);
@@ -45,8 +61,8 @@ const productoController = {
       });
       res.json(productosPublicos);
     } catch (error) {
-      console.error(error);
-      res.status(500).json({ error: 'Error al obtener productos: ' + error.message, code: error.code });
+      console.error('Error listando productos:', error);
+      res.status(500).json({ error: 'No pudimos cargar el catálogo. Probá de nuevo en unos minutos.' });
     }
   },
 
@@ -82,8 +98,8 @@ const productoController = {
       const productos = await Producto.getAll(all);
       res.json(productos);
     } catch (error) {
-      console.error(error);
-      res.status(500).json({ error: 'Error al obtener productos: ' + error.message });
+      console.error('Error listando productos admin:', error);
+      res.status(500).json({ error: 'Error al obtener productos para administración.' });
     }
   },
 
@@ -153,7 +169,7 @@ const productoController = {
       res.status(201).json(nuevoProducto);
     } catch (error) {
       console.error('Error creando producto:', error);
-      res.status(500).json({ error: error.message || 'Error al crear producto', detail: error.detail, code: error.code });
+      res.status(500).json({ error: error.message || 'Error al crear producto' });
     }
   },
 
@@ -212,7 +228,7 @@ const productoController = {
       res.json(productoActualizado);
     } catch (error) {
       console.error('Error actualizando producto:', error);
-      res.status(500).json({ error: error.message || 'Error al actualizar producto', detail: error.detail, code: error.code });
+      res.status(500).json({ error: error.message || 'Error al actualizar producto' });
     }
   },
 

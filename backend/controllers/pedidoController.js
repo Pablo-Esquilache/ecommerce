@@ -1,7 +1,5 @@
 const Pedido = require('../models/Pedido');
 const Cliente = require('../models/Cliente');
-// Servicios que implementaremos luego:
-// const mailer = require('../services/mailer');
 const mercadopagoService = require('../services/mercadopago');
 
 const pedidoController = {
@@ -9,7 +7,157 @@ const pedidoController = {
     try {
       let { cliente, carrito, metodo_envio, metodo_pago } = req.body;
 
-      // 1. Gestionar cliente (ver si existe su email, si no crearlo)
+      // 1. Validaciones básicas de entrada y lista blanca de métodos de pago
+      if (!cliente || typeof cliente !== 'object' || !cliente.email || !cliente.nombre) {
+        return res.status(400).json({ error: 'Nombre y correo electrónico del cliente son obligatorios.' });
+      }
+
+      if (!Array.isArray(carrito) || carrito.length === 0) {
+        return res.status(400).json({ error: 'El carrito está vacío o el formato es inválido.' });
+      }
+
+      const METODOS_PAGO_VALIDOS = ['mercadopago', 'transferencia', 'transferencia_usd'];
+      if (!metodo_pago || !METODOS_PAGO_VALIDOS.includes(metodo_pago)) {
+        return res.status(400).json({ error: 'Método de pago no válido.' });
+      }
+
+      // 2. Validar productos, cantidades y calcular subtotales con datos fidedignos de la DB
+      const db = require('../config/database');
+      let conf = {};
+      try {
+        const { rows } = await db.query('SELECT * FROM configuracion WHERE id = 1');
+        conf = rows[0] || {};
+      } catch (e) {
+        console.error('Error leyendo config en checkout: ', e);
+      }
+
+      let subtotal = 0;
+      const detalles = [];
+      const carritoValidado = [];
+      let hayFisico = false;
+      const isUSD = metodo_pago === 'transferencia_usd';
+
+      for (let item of carrito) {
+        const prodId = parseInt(item.id, 10);
+        const cant = parseInt(item.cantidad, 10);
+
+        if (!prodId || isNaN(prodId) || !Number.isInteger(cant) || cant <= 0 || cant > 1000) {
+          return res.status(400).json({ error: 'La cantidad o formato de los productos del carrito es inválida.' });
+        }
+
+        const resultDb = await db.query(
+          'SELECT id, precio, precio_usd, nombre, tipo_producto, stock, activo FROM productos WHERE id = $1',
+          [prodId]
+        );
+        if (resultDb.rows.length === 0 || resultDb.rows[0].activo === false) {
+          return res.status(400).json({ error: `El producto "${item.nombre || 'ID ' + prodId}" ya no se encuentra disponible.` });
+        }
+
+        const prodDb = resultDb.rows[0];
+        const esDigital = prodDb.tipo_producto === 'digital';
+
+        if (!esDigital) {
+          if (prodDb.stock < cant) {
+            return res.status(409).json({
+              error: `Stock insuficiente para "${prodDb.nombre}". Disponible: ${prodDb.stock}, solicitado: ${cant}.`
+            });
+          }
+          hayFisico = true;
+        }
+
+        let precioReal = isUSD && Number(prodDb.precio_usd) > 0 ? Number(prodDb.precio_usd) : Number(prodDb.precio);
+        if (conf.descuento_activo) {
+          precioReal = precioReal * (1 - (Number(conf.descuento_porcentaje) || 0) / 100);
+        }
+
+        const itemSubtotal = precioReal * cant;
+        subtotal += itemSubtotal;
+
+        detalles.push({
+          producto_id: prodDb.id,
+          cantidad: cant,
+          precio_unitario: precioReal,
+          tipo_producto: prodDb.tipo_producto || 'fisico',
+          producto_nombre: prodDb.nombre
+        });
+
+        carritoValidado.push({
+          id: prodDb.id,
+          nombre: prodDb.nombre,
+          precio: precioReal,
+          cantidad: cant,
+          tipo_producto: prodDb.tipo_producto || 'fisico'
+        });
+      }
+
+      if (detalles.length === 0) {
+        return res.status(400).json({ error: 'No hay productos válidos en el pedido.' });
+      }
+
+      carrito = carritoValidado;
+
+      // 3. Validar costo de envío en servidor (evita manipulaciones y respeta configuración del admin)
+      let costo_envio = 0;
+      let metodoEnvioFinal = metodo_envio || 'Digital';
+
+      if (hayFisico) {
+        const cpCliente = (cliente.codigo_postal || '').toString().trim();
+        const dirCliente = (cliente.direccion || '').toString().trim();
+        if (!cpCliente || cpCliente === 'N/A' || !dirCliente || dirCliente === 'N/A') {
+          return res.status(400).json({ error: 'La dirección y el código postal son obligatorios para el envío de productos físicos.' });
+        }
+
+        const envioGratisAplica = Boolean(conf.envio_gratis_activo && subtotal >= Number(conf.envio_gratis_limite) && !isUSD);
+        if (envioGratisAplica) {
+          costo_envio = 0;
+          metodoEnvioFinal = 'Envío Gratis';
+        } else if (conf.correo_activo && conf.correo_cp) {
+          let cotizacionExitosa = false;
+          try {
+            const correoArgentinoService = require('../services/correoArgentino');
+            let pesoTotalGramos = 0;
+            for (let it of detalles) {
+              if (!it.tipo_producto || it.tipo_producto === 'fisico') {
+                const prodDbRow = await db.query('SELECT peso FROM productos WHERE id = $1', [it.producto_id]);
+                const peso = parseFloat(prodDbRow.rows[0]?.peso) || 1000;
+                pesoTotalGramos += peso * it.cantidad;
+              }
+            }
+            const cotizacion = await correoArgentinoService.cotizarEnvio(conf.correo_cp, cpCliente, pesoTotalGramos);
+            if (cotizacion && cotizacion.opciones && cotizacion.opciones.length > 0) {
+              const tarifasValidas = cotizacion.opciones
+                .map(o => Number(o.costo !== undefined ? o.costo : o.valor))
+                .filter(v => !isNaN(v) && v > 0);
+              if (tarifasValidas.length > 0) {
+                const clienteEnvioMonto = Number(req.body.costo_envio) || 0;
+                const coincide = tarifasValidas.some(t => Math.abs(t - clienteEnvioMonto) < 1.0);
+                costo_envio = coincide ? clienteEnvioMonto : Math.min(...tarifasValidas);
+                cotizacionExitosa = true;
+                metodoEnvioFinal = req.body.metodo_envio || 'Correo Argentino';
+              }
+            }
+          } catch (errEnvio) {
+            console.warn('⚠️ No se pudo cotizar con Correo Argentino en checkout:', errEnvio.message);
+          }
+
+          if (!cotizacionExitosa) {
+            costo_envio = 0;
+            metodoEnvioFinal = 'A convenir con el vendedor';
+          }
+        } else {
+          costo_envio = 0;
+          metodoEnvioFinal = 'A convenir con el vendedor';
+        }
+      } else {
+        costo_envio = 0;
+        metodoEnvioFinal = req.body.metodo_envio || 'Entrega Digital';
+      }
+
+      // 4. Gestionar cliente (SOLO se persiste tras validar carrito y stock)
+      cliente.direccion = cliente.direccion || 'N/A';
+      cliente.codigo_postal = cliente.codigo_postal || 'N/A';
+      cliente.ciudad = cliente.ciudad || 'Digital';
+      cliente.provincia = cliente.provincia || 'Digital';
       let clienteRecord = await Cliente.getByEmail(cliente.email);
       if (!clienteRecord) {
         clienteRecord = await Cliente.create(cliente);
@@ -17,59 +165,7 @@ const pedidoController = {
         clienteRecord = await Cliente.update(clienteRecord.id, cliente);
       }
 
-      // 2. Calcular totales (Aplicando Reglas de Configuración)
-      const db = require('../config/database');
-      let conf = {};
-      try {
-          const { rows } = await db.query('SELECT * FROM configuracion WHERE id = 1');
-          conf = rows[0] || {};
-      } catch(e) { console.error('Error leyendo config en checkout: ', e); }
-
-      let subtotal = 0;
-      const detalles = [];
-      const carritoValidado = [];
-
-      for (let item of carrito) {
-        // [NUEVO] Leer precio oficial de la base de datos y tipo de producto
-        // [NUEVO] Leer precio oficial de la base de datos y tipo de producto
-        const resultDb = await db.query('SELECT precio, precio_usd, nombre, tipo_producto FROM productos WHERE id = $1', [item.id]);
-        if (resultDb.rows.length === 0) continue; // Ignorar productos que ya no existen
-        
-        let isUSD = metodo_pago === 'transferencia_usd';
-        let precioReal = isUSD && Number(resultDb.rows[0].precio_usd) > 0 ? Number(resultDb.rows[0].precio_usd) : Number(resultDb.rows[0].precio);
-        if (conf.descuento_activo) {
-            precioReal = precioReal * (1 - (Number(conf.descuento_porcentaje) || 0) / 100);
-        }
-        
-        // Auto-actualizamos los datos del ítem del carrito (silenciosamente)
-        item.precio = precioReal;
-        item.nombre = resultDb.rows[0].nombre;
-        item.tipo_producto = resultDb.rows[0].tipo_producto;
-        
-        const itemSubtotal = precioReal * item.cantidad;
-        subtotal += itemSubtotal;
-        detalles.push({
-          producto_id: item.id,
-          cantidad: item.cantidad,
-          precio_unitario: precioReal,
-          tipo_producto: resultDb.rows[0].tipo_producto
-        });
-        
-        carritoValidado.push(item);
-      }
-      
-      // Aseguramos que MP solo reciba los ítems válidos
-      carrito = carritoValidado;
-
-
-      // Costo de envio (ahora lo manda el frontend, validamos lógicamente)
-      let costo_envio = Number(req.body.costo_envio) || 0;
-      const isUSD = metodo_pago === 'transferencia_usd';
-      if (conf.envio_gratis_activo && subtotal >= conf.envio_gratis_limite && !isUSD) {
-          costo_envio = 0; // Si hay promoción, el envío es gratis sí o sí
-      }
-      
-      let total = subtotal + costo_envio;
+      const total = subtotal + costo_envio;
 
       const pedidoData = {
         cliente_id: clienteRecord.id,
@@ -77,66 +173,97 @@ const pedidoController = {
         costo_envio,
         total,
         metodo_pago,
-        metodo_envio
+        metodo_envio: metodoEnvioFinal,
+        direccion_envio: cliente.direccion,
+        ciudad_envio: cliente.ciudad,
+        provincia_envio: cliente.provincia,
+        cp_envio: cliente.codigo_postal,
+        nombre_receptor: `${cliente.nombre} ${cliente.apellido || ''}`.trim(),
+        telefono_receptor: cliente.telefono || null
       };
 
-      // 3. Crear el pedido localmente en la DB
+      // 5. Crear el pedido en DB y descontar stock atómicamente
       const nuevoPedido = await Pedido.createOrder(pedidoData, detalles);
 
-      const emailService = require('../services/emailService');
-      const emailPromises = [
-          emailService.notificarAdminNuevoPedido(nuevoPedido)
-      ];
-      if (clienteRecord.email) {
-          emailPromises.push(emailService.enviarCorreoNuevoPedidoCliente(clienteRecord.email, nuevoPedido, detalles));
-      }
-
-      // [NUEVO] Check for low stock alerts (<= 3) únicamente para productos físicos
-      for (let det of detalles) {
-          if (det.tipo_producto === 'digital') continue;
-          try {
-              const { rows } = await db.query('SELECT stock, nombre FROM productos WHERE id = $1', [det.producto_id]);
-              if (rows.length > 0 && rows[0].stock <= 3) {
-                  emailPromises.push(emailService.enviarAlertaStock(det.producto_id, rows[0].nombre, rows[0].stock));
-              }
-          } catch(e) { console.error('Error enviando alerta stock', e); }
-      }
-      
-      // Proteger el tiempo de ejecución en Serverless (Netlify Lambda timeout): damos máximo 4500ms para emails
-      await Promise.race([
-          Promise.allSettled(emailPromises),
-          new Promise(resolve => setTimeout(() => {
-              console.warn('⚠️ [Email] El envío de correos excedió 4500ms, continuando para evitar timeout.');
-              resolve();
-          }, 4500))
-      ]);
-
-      // 4. Integraciones (MercadoPago si aplica, y enviar Email)
+      // 6. Integración Mercado Pago (con compensación de stock si falla)
       let preferenciaMpId = null;
       let initPoint = null;
 
       if (metodo_pago === 'mercadopago') {
-        const prefMp = await mercadopagoService.crearPreferencia(nuevoPedido, carrito, clienteRecord);
-        preferenciaMpId = prefMp.id;
-        // Using real init_point to show exact transaction value
-        initPoint = prefMp.init_point; 
-        
-        // Normalmente guardaremos la ref aca, pero por ahora no hay campo en DB
-        // await Pedido.updateMercadopagoRef(nuevoPedido.id, preferenciaMpId);
-      } else {
-        // Enviar mail inmediatamente si es transferencia
-        // await mailer.enviarConfirmacionTransferencia(nuevoPedido, clienteRecord, detalles);
+        try {
+          const prefMp = await mercadopagoService.crearPreferencia(nuevoPedido, carrito, clienteRecord);
+          preferenciaMpId = prefMp.id;
+
+          const isSandbox = process.env.MP_SANDBOX === 'true' || String(process.env.MP_ACCESS_TOKEN || '').startsWith('TEST-');
+          initPoint = (isSandbox && prefMp.sandbox_init_point)
+            ? prefMp.sandbox_init_point
+            : (prefMp.init_point || prefMp.sandbox_init_point);
+
+          console.log(`[MercadoPago] Preferencia creada: ${preferenciaMpId} (Modo ${isSandbox ? 'Sandbox' : 'Producción'})`);
+        } catch (mpError) {
+          console.error('🚨 [MercadoPago] Error creando preferencia:', mpError.message);
+          try {
+            await Pedido.updateStatus(nuevoPedido.id, 'cancelado');
+          } catch (cancelErr) {
+            console.error('Error compensando pedido fallido en MP:', cancelErr);
+          }
+          return res.status(502).json({
+            error: 'No se pudo conectar con Mercado Pago para generar la orden de cobro. Por favor reintenta en unos instantes.'
+          });
+        }
       }
+
+      // 7. Notificaciones por email
+      const emailService = require('../services/emailService');
+      const emailPromises = [
+        emailService.notificarAdminNuevoPedido(nuevoPedido)
+      ];
+      if (clienteRecord.email) {
+        emailPromises.push(emailService.enviarCorreoNuevoPedidoCliente(clienteRecord.email, nuevoPedido, detalles));
+      }
+
+      // Alerta de stock bajo únicamente para productos físicos
+      for (let det of detalles) {
+        if (det.tipo_producto === 'digital') continue;
+        try {
+          const { rows } = await db.query('SELECT stock, nombre FROM productos WHERE id = $1', [det.producto_id]);
+          if (rows.length > 0 && rows[0].stock <= 3) {
+            emailPromises.push(emailService.enviarAlertaStock(det.producto_id, rows[0].nombre, rows[0].stock));
+          }
+        } catch (e) {
+          console.error('Error enviando alerta stock', e);
+        }
+      }
+
+      let timerId;
+      await Promise.race([
+        Promise.allSettled(emailPromises),
+        new Promise(resolve => {
+          timerId = setTimeout(() => {
+            console.warn('⚠️ [Email] El envío de correos excedió 4500ms, continuando para responder al cliente.');
+            resolve();
+          }, 4500);
+        })
+      ]);
+      if (timerId) clearTimeout(timerId);
 
       res.status(201).json({
         success: true,
         pedido: nuevoPedido,
-        mpUrl: initPoint 
+        mpUrl: initPoint
       });
-
     } catch (error) {
       console.error("Error en checkout:", error);
-      res.status(500).json({ error: `Error al procesar el pedido: ${error.message}`, detail: error.stack });
+      if (process.env.SENTRY_DSN) {
+        try {
+          const Sentry = require('@sentry/node');
+          Sentry.captureException(error);
+        } catch (_) {}
+      }
+      if (error.isStockError || (error.message && error.message.toLowerCase().includes('stock insuficiente'))) {
+        return res.status(409).json({ error: error.message });
+      }
+      res.status(500).json({ error: 'Ocurrió un error al procesar tu pedido. Por favor, intenta nuevamente en unos minutos.' });
     }
   },
 
@@ -145,6 +272,7 @@ const pedidoController = {
       const pedidos = await Pedido.getAll();
       res.json(pedidos);
     } catch (error) {
+      console.error('Error al obtener pedidos:', error);
       res.status(500).json({ error: 'Error al obtener pedidos' });
     }
   },
@@ -163,40 +291,54 @@ const pedidoController = {
     try {
       const { estado } = req.body;
       const pedidoActualizado = await Pedido.updateStatus(req.params.id, estado);
-      
+
       const emailService = require('../services/emailService');
       const pedidoDetails = await Pedido.getById(req.params.id);
 
       if (pedidoDetails) {
-          const emailPromises = [
-              emailService.notificarAdminCambioEstado(pedidoDetails, estado)
-          ];
+        const emailPromises = [
+          emailService.notificarAdminCambioEstado(pedidoDetails, estado)
+        ];
 
-          // 2. Notificar al CLIENTE si corresponde
-          if (pedidoDetails.email) {
-              if (estado === 'enviado') {
-                  emailPromises.push(emailService.enviarCorreoEnvio(pedidoDetails.email, pedidoDetails));
-              } else if (estado === 'pagado') {
-                  emailPromises.push(emailService.enviarCorreoPago(pedidoDetails.email, pedidoDetails));
-              } else if (estado === 'preparando_envio') {
-                  emailPromises.push(emailService.enviarCorreoPreparandoEnvio(pedidoDetails.email, pedidoDetails));
-              } else if (estado === 'cancelado') {
-                  emailPromises.push(emailService.enviarCorreoCancelado(pedidoDetails.email, pedidoDetails));
-              } else if (estado === 'entregado') {
-                  emailPromises.push(emailService.enviarCorreoEntregado(pedidoDetails.email, pedidoDetails));
-              }
+        if (pedidoDetails.email) {
+          if (estado === 'enviado') {
+            emailPromises.push(emailService.enviarCorreoEnvio(pedidoDetails.email, pedidoDetails));
+          } else if (estado === 'pagado') {
+            emailPromises.push(emailService.enviarCorreoPago(pedidoDetails.email, pedidoDetails));
+          } else if (estado === 'preparando_envio') {
+            emailPromises.push(emailService.enviarCorreoPreparandoEnvio(pedidoDetails.email, pedidoDetails));
+          } else if (estado === 'cancelado') {
+            emailPromises.push(emailService.enviarCorreoCancelado(pedidoDetails.email, pedidoDetails));
+          } else if (estado === 'entregado') {
+            emailPromises.push(emailService.enviarCorreoEntregado(pedidoDetails.email, pedidoDetails));
           }
-          await Promise.race([
-              Promise.allSettled(emailPromises),
-              new Promise(resolve => setTimeout(() => {
-                  console.warn('⚠️ [Email] El envío de correos en cambio de estado excedió 4500ms, continuando para evitar timeout.');
-                  resolve();
-              }, 4500))
-          ]);
+        }
+
+        let timerIdStatus;
+        await Promise.race([
+          Promise.allSettled(emailPromises),
+          new Promise(resolve => {
+            timerIdStatus = setTimeout(() => {
+              console.warn('⚠️ [Email] El envío de correos en cambio de estado excedió 4500ms, continuando para evitar timeout.');
+              resolve();
+            }, 4500);
+          })
+        ]);
+        if (timerIdStatus) clearTimeout(timerIdStatus);
       }
 
       res.json(pedidoActualizado);
     } catch (error) {
+      console.error("Error al actualizar pedido:", error);
+      if (process.env.SENTRY_DSN) {
+        try {
+          const Sentry = require('@sentry/node');
+          Sentry.captureException(error);
+        } catch (_) {}
+      }
+      if (error.isStockError) {
+        return res.status(400).json({ error: error.message });
+      }
       res.status(500).json({ error: 'Error al actualizar pedido' });
     }
   }

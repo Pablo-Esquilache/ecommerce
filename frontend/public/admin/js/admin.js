@@ -1,5 +1,20 @@
 const API_URL = '/api';
 
+let adminCorreoActivo = false;
+let adminPollingTimer = null;
+let lastNovedadesHash = null;
+let isPollingInProgress = false;
+
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 // --- Pagination Variables ---
 let currentAdminPageProductos = 1;
 let currentAdminPagePedidos = 1;
@@ -102,7 +117,7 @@ async function initDashboard() {
     fetchClientes(); // Precargar clientes
     fetchConfiguracion(); // Precargar Módulo de Ajustes
     loadCategorias(); // Cargar categorías para el modal de productos
-    setupSupabaseRealtime(); // Arrancar WebSocket
+    initAdminPolling(); // Iniciar polling liviano de novedades (sin Realtime/claves en browser)
 
     // Restaurar última pestaña activa
     const lastTab = localStorage.getItem('admin_active_tab') || 'dashboard';
@@ -190,38 +205,36 @@ function renderAdminPedidos(pedidos) {
         const isPagado = p.estado === 'pagado';
         const isSend = p.estado === 'enviado';
         let envioHtml = `<span style="color:#aaa; font-size:12px;">N/A</span>`;
-        if (p.metodo_envio !== 'Digital') {
+        const metodoEnvioStr = (p.metodo_envio || '').toLowerCase();
+        const esDigital = metodoEnvioStr.includes('digital');
+        const esConvenir = metodoEnvioStr.includes('convenir');
+
+        if (!esDigital) {
             if (p.tracking_number) {
-                // [COMENTADO SEGÃšN API MICORREO - NO DEVUELVE PDF]
-                /*
-                envioHtml = `
-                    <button class="btn" style="background:#3498db; color:white; padding:4px 8px; font-size:12px; margin-bottom:4px;" onclick="descargarEtiqueta(${p.id})">
-                        <i class="fas fa-print"></i> Etiqueta
-                    </button>
-                    <div style="font-size:11px; font-weight:bold; color:#2c3e50;">${p.tracking_number}</div>
-                `;
-                */
                 envioHtml = `
                     <div style="color:#2ecc71; font-size:14px; margin-bottom: 2px;" title="Exportado a MiCorreo (Orden #${p.id})"><i class="fas fa-check-circle"></i></div>
                 `;
-            } else {
+            } else if (adminCorreoActivo) {
                 envioHtml = `
+                    ${esConvenir ? '<div style="font-size:11px; color:#e67e22; font-weight:600; margin-bottom:3px;">A convenir</div>' : ''}
                     <button class="btn" style="background:#95a5a6; color:white; padding:6px 10px; font-size:14px;" title="Exportar a Correo Argentino" onclick="generarEnvio(${p.id})">
                         <i class="fas fa-file-export"></i>
                     </button>
                 `;
+            } else {
+                envioHtml = `<span style="font-size:12px; color:#e67e22; font-weight:600;">A convenir</span>`;
             }
         }
 
         pTB.innerHTML += `<tr>
             <td>#${p.id}</td>
             <td>
-                <div style="font-weight:bold;">${p.cliente_nombre}</div>
-                <small style="color:#7f8c8d;">${p.cliente_email}</small>
+                <div style="font-weight:bold;">${escapeHtml(p.cliente_nombre)}</div>
+                <small style="color:#7f8c8d;">${escapeHtml(p.cliente_email)}</small>
             </td>
             <td>$${parseFloat(p.total).toLocaleString('es-AR')}</td>
-            <td><span class="badge ${p.estado}">${p.estado}</span></td>
-            <td>${p.metodo_pago}</td>
+            <td><span class="badge ${escapeHtml(p.estado)}">${escapeHtml(p.estado)}</span></td>
+            <td>${escapeHtml(p.metodo_pago)}</td>
             <td>
                 <select onchange="updatePedidoStatus(${p.id}, this.value)" style="padding:4px; border-radius:4px;">
                     <option value="pendiente" ${p.estado==='pendiente'?'selected':''}>Pendiente</option>
@@ -338,14 +351,14 @@ function renderAdminClientes(clientes) {
     const paginatedItems = clientes.slice(start, start + ITEMS_PER_PAGE_ADMIN);
 
     paginatedItems.forEach(c => {
-        const generoDisplay = c.genero ? c.genero.charAt(0).toUpperCase() + c.genero.slice(1) : '-';
+        const generoDisplay = c.genero ? escapeHtml(c.genero.charAt(0).toUpperCase() + c.genero.slice(1)) : '-';
         cTB.innerHTML += `<tr>
             <td>${c.id}</td>
-            <td>${c.nombre} ${c.apellido}</td>
-            <td>${c.email}</td>
-            <td>${c.telefono || '-'}</td>
+            <td>${escapeHtml(c.nombre)} ${escapeHtml(c.apellido)}</td>
+            <td>${escapeHtml(c.email)}</td>
+            <td>${escapeHtml(c.telefono || '-')}</td>
             <td>${generoDisplay}</td>
-            <td>${c.dni_cuil || '-'}</td>
+            <td>${escapeHtml(c.dni_cuil || '-')}</td>
             <td><button class="btn" style="background:#3498db; color:white; padding: 4px 8px;" onclick="verHistorialCliente(${c.id})"><i class="fas fa-history"></i> Ver</button></td>
         </tr>`;
     });
@@ -592,8 +605,8 @@ function toggleProductType() {
     }
 }
 
-// Helper para comprimir imágenes en el cliente antes de subirlas
-async function compressImage(file, maxWidth = 800, quality = 0.8) {
+// Helper para comprimir y optimizar imágenes a WebP en el cliente antes de subirlas (compatible serverless)
+async function compressImage(file, maxWidth = 1400, quality = 0.85) {
     if (!file || !file.type.startsWith('image/')) return file; // Si no es imagen, no tocar
     return new Promise((resolve) => {
         const reader = new FileReader();
@@ -616,16 +629,20 @@ async function compressImage(file, maxWidth = 800, quality = 0.8) {
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(img, 0, 0, width, height);
 
+                const outputType = 'image/webp';
+                const baseName = file.name.replace(/\.[^/.]+$/, '');
                 canvas.toBlob((blob) => {
-                    // Recrear un objeto File a partir del Blob comprimido
-                    const compressedFile = new File([blob], file.name, {
-                        type: file.type,
+                    if (!blob) return resolve(file);
+                    const compressedFile = new File([blob], `${baseName}.webp`, {
+                        type: outputType,
                         lastModified: Date.now(),
                     });
                     resolve(compressedFile);
-                }, file.type, quality);
+                }, outputType, quality);
             };
+            img.onerror = () => resolve(file);
         };
+        reader.onerror = () => resolve(file);
     });
 }
 
@@ -885,11 +902,14 @@ async function descargarExcelClientes() {
     }
 }
 
-// --- CONFIGURACIÃ“N GLOBAL ---
+// --- CONFIGURACIÓN GLOBAL (Endpoint autenticado de admin) ---
 async function fetchConfiguracion() {
     try {
-        const res = await fetch(`${API_URL}/configuracion`);
+        const res = await fetch(`${API_URL}/admin/configuracion`, { headers: authHeaders() });
+        if (res.status === 401) return logout();
         const conf = await res.json();
+        adminCorreoActivo = Boolean(conf.correo_activo);
+        if (adminPedidosCache.length > 0) renderAdminPedidos(adminPedidosCache);
         
         if(conf.id) {
             document.getElementById('conf-admin-nombre').value = conf.admin_nombre || '';
@@ -1501,39 +1521,107 @@ async function quickAddSubcategoria() {
     } catch(e) { alert('Error de conexión'); }
 }
 
-async function setupSupabaseRealtime() {
+async function descargarExcelPedidos(ev) {
+    const btn = ev ? ev.currentTarget : null;
+    const originalText = btn ? btn.innerHTML : '';
     try {
-        const res = await fetch(`${API_URL}/admin/supabase-keys`, { headers: authHeaders() });
-        if (!res.ok) return;
-        const keys = await res.json();
-        
-        const { createClient } = supabase;
-        const supa = createClient(keys.url, keys.key);
-        
-        supa.channel('admin-pedidos-channel')
-            .on(
-                'postgres_changes',
-                { event: '*', schema: 'public', table: 'pedidos' },
-                (payload) => {
-                    console.log('Realtime Update - Nuevo pedido o cambio detectado:', payload);
-                    // Recargar datos silenciosamente
-                    if (document.getElementById('resumen-view').classList.contains('active')) {
-                        cargarResumen();
-                    }
-                    if (document.getElementById('pedidos-view').classList.contains('active')) {
-                        cargarPedidos();
-                    }
-                    if (document.getElementById('clientes-view').classList.contains('active')) {
-                        fetchClientes();
-                    }
-                }
-            )
-            .subscribe((status) => {
-                if (status === 'SUBSCRIBED') {
-                    console.log('✅ Conectado a Supabase Realtime');
-                }
-            });
-    } catch (e) {
-        console.error('Error configurando Realtime:', e);
+        if (btn) {
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando...';
+            btn.disabled = true;
+        }
+        const estadoSelect = document.getElementById('admin-filter-pedidos-estado');
+        const params = new URLSearchParams();
+        if (estadoSelect && estadoSelect.value) params.set('estado', estadoSelect.value);
+
+        const res = await fetch(`${API_URL}/admin/pedidos/excel?${params.toString()}`, {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('admin_token')}` }
+        });
+        if (!res.ok) throw new Error('No se pudo generar el reporte Excel');
+
+        const blob = await res.blob();
+        const downloadUrl = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = downloadUrl;
+        a.download = 'pedidos.xlsx';
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(downloadUrl);
+        a.remove();
+    } catch (err) {
+        alert('Error descargando el Excel de pedidos: ' + err.message);
+        console.error(err);
+    } finally {
+        if (btn) {
+            btn.innerHTML = originalText || '<i class="fas fa-file-excel"></i> Exportar Excel';
+            btn.disabled = false;
+        }
     }
+}
+
+async function checkAdminNovedades() {
+    const token = localStorage.getItem('admin_token');
+    if (!token || document.visibilityState !== 'visible' || isPollingInProgress) return;
+
+    const modalAbierto = document.querySelector('.modal[style*="display: block"], .modal[style*="display: flex"]');
+    if (modalAbierto) return;
+
+    isPollingInProgress = true;
+    try {
+        const res = await fetch(`${API_URL}/admin/novedades`, { headers: authHeaders() });
+        if (res.status === 401) {
+            if (adminPollingTimer) clearInterval(adminPollingTimer);
+            alert('Tu sesión ha expirado por seguridad. Por favor, vuelve a iniciar sesión.');
+            return logout();
+        }
+        if (!res.ok) return;
+
+        const data = await res.json();
+        if (!data || !data.hash) return;
+
+        if (lastNovedadesHash === null) {
+            lastNovedadesHash = data.hash;
+            return;
+        }
+
+        if (data.hash !== lastNovedadesHash) {
+            lastNovedadesHash = data.hash;
+            fetchDashboardStats();
+            fetchPedidos();
+            fetchProductos();
+            fetchClientes();
+            mostrarNotificacionNovedad('Nueva actividad detectada. Panel actualizado.');
+        }
+    } catch (err) {
+        console.warn('No se pudo verificar novedades del panel:', err.message);
+    } finally {
+        isPollingInProgress = false;
+    }
+}
+
+function initAdminPolling() {
+    if (adminPollingTimer) clearInterval(adminPollingTimer);
+    checkAdminNovedades();
+    adminPollingTimer = setInterval(checkAdminNovedades, 45000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            checkAdminNovedades();
+        }
+    });
+}
+
+function mostrarNotificacionNovedad(mensaje) {
+    let toast = document.getElementById('admin-toast-novedades');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'admin-toast-novedades';
+        toast.style.cssText = 'position:fixed; bottom:25px; right:25px; background:#2c3e50; color:#fff; padding:12px 20px; border-radius:8px; box-shadow:0 4px 15px rgba(0,0,0,0.3); z-index:99999; font-size:14px; display:flex; align-items:center; gap:10px; transition:all 0.3s ease; opacity:0; transform:translateY(10px); border-left:4px solid #3498db; pointer-events:none;';
+        document.body.appendChild(toast);
+    }
+    toast.innerHTML = `<i class="fas fa-bell" style="color:#3498db;"></i> <span>${escapeHtml(mensaje)}</span>`;
+    toast.style.opacity = '1';
+    toast.style.transform = 'translateY(0)';
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(10px)';
+    }, 4500);
 }
