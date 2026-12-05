@@ -29,9 +29,6 @@ const contactoRoutes = require('./routes/contacto');
 const configuracionRoutes = require('./routes/configuracion');
 const categoriasRoutes = require('./routes/categorias');
 
-// Iniciar procesos en segundo plano (Cron Jobs)
-// require('./cron/sincronizarTracking');
-
 // Middlewares
 const publicOrigin = process.env.PUBLIC_URL ? process.env.PUBLIC_URL.replace(/\/$/, '') : "http://localhost:3000";
 app.use(cors({

@@ -29,15 +29,6 @@
             .main-img { height: 300px; }
         }
     </style>
-
-    <!-- Sentry Error Tracking -->
-    
-    <!-- Botón Flotante Scroll Top -->
-    <button class="scroll-top-btn" id="scroll-top-btn" onclick="window.scrollTo({top:0, behavior:'smooth'})">
-        <i class="fas fa-arrow-up"></i>
-    </button>
-    
-    <script src="https://js.sentry-cdn.com/68477c523d410979c6ba66a13bfe6476.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
     <nav class="navbar">
@@ -57,10 +48,10 @@
         </div>
     </nav>
 
-    <div class="container product-detail-container" id="product-detail-content">
+    <main class="container product-detail-container" id="product-detail-content">
         <!-- Renderizado dinámico desde JS -->
         <h2>Cargando producto...</h2>
-    </div>
+    </main>
 
     <!-- Módulo de Carrito Lateral -->
     <div class="side-cart" id="side-cart">
@@ -78,7 +69,7 @@
 
     
     <!-- Botón Flotante Scroll Top -->
-    <button class="scroll-top-btn" id="scroll-top-btn" onclick="window.scrollTo({top:0, behavior:'smooth'})">
+    <button class="scroll-top-btn" id="scroll-top-btn" aria-label="Volver arriba" onclick="window.scrollTo({top:0, behavior:'smooth'})">
         <i class="fas fa-arrow-up"></i>
     </button>
     
@@ -98,52 +89,72 @@
                 if (!res.ok) throw new Error("Producto no encontrado");
                 const p = await res.json();
                 
-                const img1 = p.imagen_1 || 'https://via.placeholder.com/600';
-                const img2Attr = p.imagen_2 ? `src="${p.imagen_2}"` : 'style="display:none"';
-                const img3Attr = p.imagen_3 ? `src="${p.imagen_3}"` : 'style="display:none"';
+                const safeName = escapeHtml(p.nombre || 'Producto');
+                const safeDesc = escapeHtml(p.descripcion || '').replace(/\n/g, '<br>');
+                const safeCat = escapeHtml(p.categoria || '-');
+                const safeDim = escapeHtml(p.dimensiones || '-');
+                const img1 = escapeHtml(p.imagen_1 || 'https://via.placeholder.com/600');
+                const img2Attr = p.imagen_2 ? `src="${escapeHtml(p.imagen_2)}" alt="${safeName} - imagen 2"` : 'style="display:none" alt=""';
+                const img3Attr = p.imagen_3 ? `src="${escapeHtml(p.imagen_3)}" alt="${safeName} - imagen 3"` : 'style="display:none" alt=""';
+                const maxQty = p.tipo_producto === 'digital' ? 99 : Math.max(1, Number(p.stock) || 1);
 
                 document.getElementById('product-detail-content').innerHTML = `
                     <div class="product-gallery">
-                        <img src="${img1}" class="main-img" id="main-product-img">
+                        <img src="${img1}" alt="${safeName}" class="main-img" id="main-product-img">
                         <div class="thumbnails">
-                            <img src="${img1}" onclick="document.getElementById('main-product-img').src=this.src">
+                            <img src="${img1}" alt="${safeName} - miniatura 1" onclick="document.getElementById('main-product-img').src=this.src">
                             <img ${img2Attr} onclick="document.getElementById('main-product-img').src=this.src">
                             <img ${img3Attr} onclick="document.getElementById('main-product-img').src=this.src">
                         </div>
                     </div>
                     <div class="product-info-detail">
-                        <h1>${p.nombre}</h1>
+                        <h1>${safeName}</h1>
                         ${renderPriceHTML(p)}
-                        <p class="stock-info">Stock disponible: <strong>${p.stock} unidades</strong></p>
+                        <p class="stock-info">${p.tipo_producto === 'digital' ? 'Disponibilidad: <strong>Entrega Digital Inmediata</strong>' : `Stock disponible: <strong>${Number(p.stock) || 0} unidades</strong>`}</p>
                         
                         <div class="description">
-                            ${p.descripcion.replace(/\n/g, '<br>')}
+                            ${safeDesc}
                         </div>
 
                         <div class="meta-data">
-                            <p><strong>ID:</strong> ${p.id}</p>
-                            <p><strong>Categoría:</strong> <span style="text-transform:capitalize;">${p.categoria || '-'}</span></p>
-                            <p><strong>Peso:</strong> ${p.peso ? p.peso + ' kg' : '-'}</p>
-                            <p><strong>Dimensiones:</strong> ${p.dimensiones || '-'}</p>
+                            <p><strong>ID:</strong> ${Number(p.id) || 0}</p>
+                            <p><strong>Categoría:</strong> <span style="text-transform:capitalize;">${safeCat}</span></p>
+                            <p><strong>Peso:</strong> ${p.peso ? escapeHtml(p.peso) + ' kg' : '-'}</p>
+                            <p><strong>Dimensiones:</strong> ${safeDim}</p>
                         </div>
                         ${p.tipo_producto === 'digital' 
                             ? `<div style="background-color: #fcf6f5; padding: 15px; border-radius: 6px; margin-top: 15px; border-left: 4px solid var(--primary-color);">
                                  <p style="color: #2c3e50; font-size: 14px; margin: 0;"><strong>ℹ️ Envío automático por Email</strong><br>El enlace de descarga llegará a tu correo al confirmarse el pago y <strong>tendrá una validez de 7 días</strong> por seguridad.</p>
                                </div>`
-                            : `<p style="color: #7f8c8d; font-size: 14px; margin-top: 10px; font-style: italic;">El envío es a cargo del cliente y se abona al momento de la entrega.</p>`
+                            : `<p style="color: #7f8c8d; font-size: 14px; margin-top: 10px; font-style: italic;">El envío se cotiza o coordina en el checkout.</p>`
                         }
 
                         <div class="add-to-cart-section">
-                            <input type="number" id="detail-qty" class="qty-input" value="1" min="1" max="${p.stock}">
-                            <button class="btn" onclick="agregarMultipleAlCarrito(${p.id}, '${p.nombre.replace(/'/g, "\\'")}', ${p.precio}, ${parseFloat(p.precio_usd) || 0}, '${img1}', '${p.tipo_producto || 'fisico'}')">
+                            <label for="detail-qty" class="sr-only">Cantidad</label>
+                            <input type="number" id="detail-qty" class="qty-input" value="1" min="1" max="${maxQty}">
+                            <button class="btn" id="btn-add-detail">
                                 <i class="fas fa-cart-plus"></i> Agregar al Carrito
                             </button>
                         </div>
                     </div>
                 `;
 
+                const btnAdd = document.getElementById('btn-add-detail');
+                if (btnAdd) {
+                    btnAdd.addEventListener('click', () => {
+                        agregarMultipleAlCarrito(
+                            p.id,
+                            p.nombre,
+                            Number(p.precio) || 0,
+                            parseFloat(p.precio_usd) || 0,
+                            p.imagen_1 || 'https://via.placeholder.com/600',
+                            p.tipo_producto || 'fisico'
+                        );
+                    });
+                }
+
             } catch(e) {
-                document.getElementById('product-detail-content').innerHTML = `<h2>Error: ${e.message}</h2>`;
+                document.getElementById('product-detail-content').innerHTML = `<h2>Error: ${escapeHtml(e.message)}</h2>`;
             }
         });
 

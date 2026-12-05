@@ -94,6 +94,9 @@ const enviarOConsola = async (mailOptions) => {
             throw e;
         }
     } else {
+        if (process.env.NODE_ENV === 'production') {
+            throw new Error('Credenciales SMTP (EMAIL_USER / EMAIL_PASS) no configuradas en producción.');
+        }
         simularEnvio(mailOptions);
         return { simulated: true };
     }
@@ -132,8 +135,11 @@ const emailService = {
                     digitalContent += `<li style="background:#f8f9fa; padding:15px; border-radius:6px; margin-bottom:10px;"><strong>${item.producto_nombre}</strong>`;
                     let archivoUrl = item.archivo_digital;
                     if (archivoUrl && !archivoUrl.startsWith('http')) {
-                        const { data } = await supabase.storage.from('digitales').createSignedUrl(archivoUrl, 7 * 24 * 60 * 60);
-                        if (data) archivoUrl = data.signedUrl;
+                        const { data, error: signErr } = await supabase.storage.from('digitales').createSignedUrl(archivoUrl, 7 * 24 * 60 * 60);
+                        if (signErr || !data || !data.signedUrl) {
+                            throw new Error(`No se pudo generar el enlace firmado para "${item.producto_nombre}": ${signErr?.message || 'respuesta vacía'}`);
+                        }
+                        archivoUrl = data.signedUrl;
                     }
                     if (archivoUrl) {
                         digitalContent += `<br><a href="${archivoUrl}" target="_blank" style="display:inline-block; margin-top:10px; margin-bottom:5px; padding:10px 20px; background-color:#3498db; color:#fff; text-decoration:none; border-radius:6px; font-weight:bold;">📥 Descargar Archivo</a>
@@ -180,8 +186,10 @@ const emailService = {
 
     enviarCorreoEnvio: async (cliente_email, pedidoData) => {
         let trackingHtml = '';
-        if (pedidoData.tracking_number) {
-            trackingHtml = `<p>Tu código de seguimiento es: <strong>${pedidoData.tracking_number}</strong></p>
+        const trk = pedidoData.tracking_number ? String(pedidoData.tracking_number).trim() : '';
+        const esTrackingReal = trk && trk !== String(pedidoData.id) && !trk.startsWith('MICORREO-');
+        if (esTrackingReal) {
+            trackingHtml = `<p>Tu código de seguimiento es: <strong>${escapeHtml(trk)}</strong></p>
                             <p>Podés hacer el seguimiento en la web de Correo Argentino.</p>`;
         }
         const mailOptions = {

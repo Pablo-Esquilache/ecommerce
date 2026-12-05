@@ -30,17 +30,8 @@
 
     <!-- CSS del Sistema -->
     <link rel="stylesheet" href="/css/style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Outfit:wght@400;600;700&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
-    <!-- Sentry Error Tracking -->
-    
-    <!-- Botón Flotante Scroll Top -->
-    <button class="scroll-top-btn" id="scroll-top-btn" aria-label="Volver arriba" onclick="window.scrollTo({top:0, behavior:'smooth'})">
-        <i class="fas fa-arrow-up"></i>
-    </button>
-    
-    <script src="https://js.sentry-cdn.com/68477c523d410979c6ba66a13bfe6476.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
     <!-- Navbar -->
@@ -52,8 +43,9 @@
             
             <!-- Buscador Integrado en la Navbar -->
             <div class="nav-search-container">
+                <label for="nav-buscador" class="sr-only">Buscar productos</label>
                 <input type="text" id="nav-buscador" placeholder="Buscar productos...">
-                <i class="fas fa-search search-icon" onclick="scrollToProductos()" style="cursor: pointer;"></i>
+                <i class="fas fa-search search-icon" onclick="scrollToProductos()" style="cursor: pointer;" aria-hidden="true"></i>
             </div>
 
             <ul class="nav-links">
@@ -98,13 +90,14 @@
             <div class="overlay-dark" style="position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5);"></div>
             
             <!-- Flechas manuales -->
-            <button class="carousel-control prev" onclick="prevSlide()"><i class="fas fa-chevron-left"></i></button>
-            <button class="carousel-control next" onclick="nextSlide()"><i class="fas fa-chevron-right"></i></button>
+            <button class="carousel-control prev" aria-label="Diapositiva anterior" onclick="prevSlide()"><i class="fas fa-chevron-left"></i></button>
+            <button class="carousel-control next" aria-label="Siguiente diapositiva" onclick="nextSlide()"><i class="fas fa-chevron-right"></i></button>
         </div>
 
-        <!-- Contenido Frontal removido a pedido -->
+        <h1 class="sr-only">Tienda Online - Catálogo de Productos</h1>
     </header>
 
+    <main>
     <!-- Tarjetas de Categorías Dinámicas -->
     <section class="categorias-cards-section">
         <div class="container">
@@ -120,7 +113,9 @@
             <h2>Nuestros Productos</h2>
             
             <div class="filters" style="display:none;">
+                <label for="buscador" class="sr-only">Buscar por nombre</label>
                 <input type="text" id="buscador" placeholder="Buscar por nombre...">
+                <label for="categoria-filtro" class="sr-only">Filtrar por categoría</label>
                 <select id="categoria-filtro">
                     <option value="">Todas las categorías</option>
                     <!-- Categorías dinámicas -->
@@ -175,6 +170,7 @@
             </div>
         </div>
     </section>
+    </main>
 
     <!-- Información Importante / Contacto -->
     <footer id="contacto">
@@ -202,9 +198,13 @@
             <div class="footer-col">
                 <h3>Dejanos tu consulta</h3>
                 <form id="form-contacto" class="contacto-form">
+                    <label for="contacto-nombre" class="sr-only">Nombre completo</label>
                     <input type="text" id="contacto-nombre" placeholder="Nombre completo" required>
+                    <label for="contacto-email" class="sr-only">Email de contacto</label>
                     <input type="email" id="contacto-email" placeholder="Email de contacto" required>
+                    <label for="contacto-asunto" class="sr-only">Asunto</label>
                     <input type="text" id="contacto-asunto" placeholder="Asunto" required>
+                    <label for="contacto-mensaje" class="sr-only">Mensaje</label>
                     <textarea id="contacto-mensaje" placeholder="Escribe tu mensaje aquí..." required></textarea>
                     <button type="submit" class="btn">Enviar Mensaje</button>
                 </form>
@@ -219,7 +219,7 @@
     <div class="side-cart" id="side-cart">
         <div class="cart-header">
             <h3>Tu Carrito</h3>
-            <button class="close-cart" onclick="toggleCart()"><i class="fas fa-times"></i></button>
+            <button class="close-cart" aria-label="Cerrar carrito" onclick="toggleCart()"><i class="fas fa-times"></i></button>
         </div>
         <div class="cart-items" id="cart-items">
             <!-- Items del carrito -->

@@ -2,10 +2,9 @@ const db = require('../config/database');
 
 const Producto = {
   getAll: async (all = false) => {
-    
-    let query = 'SELECT * FROM productos WHERE activo = true AND stock > 0 ORDER BY id DESC';
-    if(all) {
-        query = 'SELECT * FROM productos ORDER BY id DESC';
+    let query = "SELECT * FROM productos WHERE activo = true AND (tipo_producto = 'digital' OR stock > 0) ORDER BY id DESC";
+    if (all) {
+      query = 'SELECT * FROM productos ORDER BY id DESC';
     }
     const { rows } = await db.query(query);
     return rows;
@@ -17,9 +16,10 @@ const Producto = {
     return rows[0];
   },
 
-  getById: async (id) => {
-    
-    const query = 'SELECT * FROM productos WHERE id = $1';
+  getById: async (id, includeInactive = false) => {
+    const query = includeInactive
+      ? 'SELECT * FROM productos WHERE id = $1'
+      : 'SELECT * FROM productos WHERE id = $1 AND activo = true';
     const { rows } = await db.query(query, [id]);
     return rows[0];
   },

@@ -269,32 +269,34 @@ async function verEticket(pedidoId) {
         let detalleHtml = '';
         if (p.detalles && p.detalles.length > 0) {
             p.detalles.forEach(d => {
-                detalleHtml += `<div>${d.cantidad}x ${d.producto_nombre} - $${parseFloat(d.subtotal).toLocaleString('es-AR')}</div>`;
+                detalleHtml += `<div>${Number(d.cantidad) || 0}x ${escapeHtml(d.producto_nombre)} - $${parseFloat(d.subtotal || 0).toLocaleString('es-AR')}</div>`;
             });
         }
         
-        const fecha = new Date(p.fecha_creacion || Date.now()).toLocaleDateString('es-AR');
+        const fecha = new Date(p.creado_en || p.fecha_creacion || Date.now()).toLocaleDateString('es-AR');
+        const costoEnvio = parseFloat(p.costo_envio || 0);
+        const metodoEnvioLabel = escapeHtml(p.metodo_envio || 'A convenir');
 
         document.getElementById('eticket-content').innerHTML = `
             <div style="text-align:center; border-bottom:1px dashed #ccc; padding-bottom:10px; margin-bottom:10px;">
-                <h3 style="margin:0;">ElectroShop</h3>
-                <small>Comprobante de Venta</small><br>
-                <strong>Ticket #${p.id}</strong><br>
-                <span>Fecha: ${fecha}</span>
+                <h3 style="margin:0;">Comprobante de Venta</h3>
+                <strong>Ticket #${Number(p.id) || 0}</strong><br>
+                <span>Fecha: ${escapeHtml(fecha)}</span>
             </div>
             <div style="margin-bottom:10px;">
-                <strong>Cliente:</strong> ${p.nombre} ${p.apellido}<br>
-                <strong>Email:</strong> ${p.email}<br>
-                <strong>Método Pago:</strong> ${p.metodo_pago}<br>
-                <strong>Estado:</strong> ${p.estado.toUpperCase()}
+                <strong>Cliente:</strong> ${escapeHtml(p.cliente_nombre || `${p.nombre || ''} ${p.apellido || ''}`.trim())}<br>
+                <strong>Email:</strong> ${escapeHtml(p.email)}<br>
+                <strong>Método Pago:</strong> ${escapeHtml(p.metodo_pago)}<br>
+                <strong>Envío:</strong> ${metodoEnvioLabel}<br>
+                <strong>Estado:</strong> ${escapeHtml((p.estado || '').toUpperCase())}
             </div>
             <div style="border-top:1px dashed #ccc; padding-top:10px;">
                 <strong>Artículos:</strong>
                 ${detalleHtml}
             </div>
             <div style="text-align:right; margin-top:10px; font-size:18px; font-weight:bold; border-top:1px dashed #ccc; padding-top:10px;">
-                <small>Envío (Contra Reembolso): $0.00</small><br>
-                TOTAL: $${parseFloat(p.total).toLocaleString('es-AR')}
+                <small>Envío (${metodoEnvioLabel}): $${costoEnvio.toLocaleString('es-AR')}</small><br>
+                TOTAL: $${parseFloat(p.total || 0).toLocaleString('es-AR')}
             </div>
         `;
         openModal('eticket-modal');

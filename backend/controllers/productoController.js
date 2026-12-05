@@ -52,8 +52,8 @@ async function uploadToSupabase(file, bucket = 'productos') {
 const productoController = {
   getAllProductos: async (req, res) => {
     try {
-      const all = req.query.all === 'true';
-      const productos = await Producto.getAll(all);
+      // Ruta pública: SIEMPRE filtra productos activos (ignora req.query.all)
+      const productos = await Producto.getAll(false);
       // Eliminar campos digitales para respuestas públicas
       const productosPublicos = productos.map(p => {
         const { archivo_digital, video_url, ...resto } = p;
@@ -81,7 +81,7 @@ const productoController = {
   getProductoById: async (req, res) => {
     try {
       const { id } = req.params;
-      const producto = await Producto.getById(id);
+      const producto = await Producto.getById(id, false);
       if (!producto) return res.status(404).json({ error: 'Producto no encontrado' });
       // Eliminar campos digitales para respuesta pública
       const { archivo_digital, video_url, ...productoPublico } = producto;
@@ -94,7 +94,7 @@ const productoController = {
 
   getAdminProductos: async (req, res) => {
     try {
-      const all = req.query.all === 'true';
+      const all = req.query.all !== 'false';
       const productos = await Producto.getAll(all);
       res.json(productos);
     } catch (error) {
@@ -106,7 +106,7 @@ const productoController = {
   getAdminProductoById: async (req, res) => {
     try {
       const { id } = req.params;
-      const producto = await Producto.getById(id);
+      const producto = await Producto.getById(id, true);
       if (!producto) return res.status(404).json({ error: 'Producto no encontrado' });
       res.json(producto);
     } catch (error) {

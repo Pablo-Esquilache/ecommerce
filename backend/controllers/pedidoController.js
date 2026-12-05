@@ -65,7 +65,13 @@ const pedidoController = {
           hayFisico = true;
         }
 
-        let precioReal = isUSD && Number(prodDb.precio_usd) > 0 ? Number(prodDb.precio_usd) : Number(prodDb.precio);
+        if (isUSD && !(Number(prodDb.precio_usd) > 0)) {
+          return res.status(400).json({
+            error: `El producto "${prodDb.nombre}" no tiene precio configurado en USD.`
+          });
+        }
+
+        let precioReal = isUSD ? Number(prodDb.precio_usd) : Number(prodDb.precio);
         if (conf.descuento_activo) {
           precioReal = precioReal * (1 - (Number(conf.descuento_porcentaje) || 0) / 100);
         }
@@ -108,7 +114,11 @@ const pedidoController = {
         }
 
         const envioGratisAplica = Boolean(conf.envio_gratis_activo && subtotal >= Number(conf.envio_gratis_limite) && !isUSD);
-        if (envioGratisAplica) {
+        if (isUSD) {
+          // En pagos en USD nunca mezclar tarifas de envío en ARS dentro del total USD
+          costo_envio = 0;
+          metodoEnvioFinal = 'A convenir con el vendedor';
+        } else if (envioGratisAplica) {
           costo_envio = 0;
           metodoEnvioFinal = 'Envío Gratis';
         } else if (conf.correo_activo && conf.correo_cp) {
@@ -154,6 +164,8 @@ const pedidoController = {
       }
 
       // 4. Gestionar cliente (SOLO se persiste tras validar carrito y stock)
+      // Nota de seguridad: si el email ya existe, reutilizamos su ID sin sobrescribir sus datos
+      // desde un checkout anónimo. Los datos de entrega de esta compra quedan en el snapshot del pedido.
       cliente.direccion = cliente.direccion || 'N/A';
       cliente.codigo_postal = cliente.codigo_postal || 'N/A';
       cliente.ciudad = cliente.ciudad || 'Digital';
@@ -161,8 +173,6 @@ const pedidoController = {
       let clienteRecord = await Cliente.getByEmail(cliente.email);
       if (!clienteRecord) {
         clienteRecord = await Cliente.create(cliente);
-      } else {
-        clienteRecord = await Cliente.update(clienteRecord.id, cliente);
       }
 
       const total = subtotal + costo_envio;
@@ -193,6 +203,9 @@ const pedidoController = {
         try {
           const prefMp = await mercadopagoService.crearPreferencia(nuevoPedido, carrito, clienteRecord);
           preferenciaMpId = prefMp.id;
+          if (preferenciaMpId) {
+            await Pedido.updateMercadopagoRef(nuevoPedido.id, preferenciaMpId);
+          }
 
           const isSandbox = process.env.MP_SANDBOX === 'true' || String(process.env.MP_ACCESS_TOKEN || '').startsWith('TEST-');
           initPoint = (isSandbox && prefMp.sandbox_init_point)
@@ -290,6 +303,10 @@ const pedidoController = {
   updatePedidoStatus: async (req, res) => {
     try {
       const { estado } = req.body;
+      const ESTADOS_VALIDOS = ['pendiente', 'pagado', 'preparando_envio', 'enviado', 'entregado', 'cancelado'];
+      if (!estado || !ESTADOS_VALIDOS.includes(estado)) {
+        return res.status(400).json({ error: 'Estado de pedido no válido.' });
+      }
       const pedidoActualizado = await Pedido.updateStatus(req.params.id, estado);
 
       const emailService = require('../services/emailService');

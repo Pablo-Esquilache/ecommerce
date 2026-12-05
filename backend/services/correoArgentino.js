@@ -104,8 +104,9 @@ const correoArgentinoService = {
         throw new Error('El ID de cliente de Correo Argentino no está configurado en el panel.');
       }
       
-      const isSucursal = pedido.metodo_envio && pedido.metodo_envio.toLowerCase().includes('sucursal');
-      const isExpreso = pedido.metodo_envio && pedido.metodo_envio.toLowerCase().includes('expreso');
+      const metodoLower = (pedido.metodo_envio || '').toLowerCase();
+      const isSucursal = metodoLower.includes('sucursal');
+      const isExpreso = metodoLower.includes('expreso') || metodoLower.includes('_ep') || metodoLower === 'ep';
       const deliveryType = isSucursal ? "S" : "D";
       const productType = isExpreso ? "EP" : "CP";
 
@@ -162,10 +163,12 @@ const correoArgentinoService = {
       }
 
       const data = await response.json();
+      const trackingReal = data?.trackingNumber || data?.tracking_number || null;
       
       return {
         success: true,
-        tracking_number: pedido.id.toString(),
+        imported: true,
+        tracking_number: trackingReal,
         message: "Envío importado exitosamente a MiCorreo"
       };
 

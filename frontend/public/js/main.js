@@ -14,6 +14,13 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
+function sanitizeSafeUrl(url) {
+    if (!url || typeof url !== 'string') return null;
+    const trimmed = url.trim();
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return null;
+}
+
 async function detectCurrency() {
     if (userCurrency) return;
     try {
@@ -445,21 +452,23 @@ function updateCartUI() {
         }
 
         const overlayStyle = item.invalido ? 'opacity: 0.5; background: #fdfdfd;' : '';
-        const dangerMsg = item.invalidoMsg ? `<span style="color:red; font-size:12px; font-weight:bold;">⚠️ ${item.invalidoMsg}</span><br>` : '';
+        const dangerMsg = item.invalidoMsg ? `<span style="color:red; font-size:12px; font-weight:bold;">⚠️ ${escapeHtml(item.invalidoMsg)}</span><br>` : '';
+        const safeItemName = escapeHtml(item.nombre);
+        const safeItemImg = escapeHtml(item.img || '/img/logo.png');
 
         cartItems.innerHTML += `
             <div class="cart-item" style="${overlayStyle}">
-                <img src="${item.img}" alt="${item.nombre}" class="cart-item-img" loading="lazy">
+                <img src="${safeItemImg}" alt="${safeItemName}" class="cart-item-img" loading="lazy">
                 <div class="cart-item-info">
-                    <h4>${item.nombre}</h4>
+                    <h4>${safeItemName}</h4>
                     <p>${precioOriginalHtml} <span style="color:#e74c3c; font-weight:bold;">${sign}${precioItem.toFixed(2)}</span></p>
                     ${dangerMsg}
                     <div class="cart-item-qty">
-                        <button onclick="updateQuantity(${item.id}, -1)" ${item.invalido ? 'disabled' : ''}>-</button>
-                        <span>${item.cantidad}</span>
-                        <button onclick="updateQuantity(${item.id}, 1)" ${item.invalido ? 'disabled' : ''}>+</button>
+                        <button onclick="updateQuantity(${Number(item.id) || 0}, -1)" ${item.invalido ? 'disabled' : ''}>-</button>
+                        <span>${Number(item.cantidad) || 0}</span>
+                        <button onclick="updateQuantity(${Number(item.id) || 0}, 1)" ${item.invalido ? 'disabled' : ''}>+</button>
                     </div>
-                    <button class="remove-item" onclick="removeFromCart(${item.id})">Eliminar</button>
+                    <button class="remove-item" onclick="removeFromCart(${Number(item.id) || 0})">Eliminar</button>
                 </div>
             </div>
         `;
@@ -574,11 +583,11 @@ async function fetchConfigWeb() {
         if(conf.id) {
             globalConfig = conf;
             
-            // Renderizar Banner
+            // Renderizar Banner (texto plano seguro)
             if (conf.banner_activo && conf.banner_texto) {
                 const bannerDiv = document.getElementById('anuncio-banner');
-                if(document.getElementById('anuncio-texto')) document.getElementById('anuncio-texto').innerHTML = conf.banner_texto;
-                if(document.getElementById('anuncio-texto-dup')) document.getElementById('anuncio-texto-dup').innerHTML = conf.banner_texto;
+                if(document.getElementById('anuncio-texto')) document.getElementById('anuncio-texto').textContent = conf.banner_texto;
+                if(document.getElementById('anuncio-texto-dup')) document.getElementById('anuncio-texto-dup').textContent = conf.banner_texto;
                 if(bannerDiv) bannerDiv.style.display = 'block';
             }
 
@@ -587,12 +596,16 @@ async function fetchConfigWeb() {
             if(document.getElementById('footer-telefono')) document.getElementById('footer-telefono').innerText = conf.telefono || '';
             if(document.getElementById('footer-direccion')) document.getElementById('footer-direccion').innerText = conf.direccion || '';
             
-            // Renderizar Redes
+            // Renderizar Redes (solo URLs http/https válidas y escapadas)
             let redesHtml = '';
-            if (conf.instagram_activo && conf.instagram_url) redesHtml += `<a href="${conf.instagram_url}" target="_blank" style="color:white;"><i class="fab fa-instagram"></i></a>`;
-            if (conf.facebook_activo && conf.facebook_url) redesHtml += `<a href="${conf.facebook_url}" target="_blank" style="color:white;"><i class="fab fa-facebook"></i></a>`;
-            if (conf.twitter_activo && conf.twitter_url) redesHtml += `<a href="${conf.twitter_url}" target="_blank" style="color:white;"><i class="fab fa-twitter"></i></a>`;
-            if (conf.tiktok_activo && conf.tiktok_url) redesHtml += `<a href="${conf.tiktok_url}" target="_blank" style="color:white;"><i class="fab fa-tiktok"></i></a>`;
+            const igUrl = conf.instagram_activo ? sanitizeSafeUrl(conf.instagram_url) : null;
+            const fbUrl = conf.facebook_activo ? sanitizeSafeUrl(conf.facebook_url) : null;
+            const twUrl = conf.twitter_activo ? sanitizeSafeUrl(conf.twitter_url) : null;
+            const tkUrl = conf.tiktok_activo ? sanitizeSafeUrl(conf.tiktok_url) : null;
+            if (igUrl) redesHtml += `<a href="${escapeHtml(igUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Instagram" style="color:white;"><i class="fab fa-instagram"></i></a>`;
+            if (fbUrl) redesHtml += `<a href="${escapeHtml(fbUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Facebook" style="color:white;"><i class="fab fa-facebook"></i></a>`;
+            if (twUrl) redesHtml += `<a href="${escapeHtml(twUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Twitter" style="color:white;"><i class="fab fa-twitter"></i></a>`;
+            if (tkUrl) redesHtml += `<a href="${escapeHtml(tkUrl)}" target="_blank" rel="noopener noreferrer" aria-label="TikTok" style="color:white;"><i class="fab fa-tiktok"></i></a>`;
             if(document.getElementById('footer-redes')) document.getElementById('footer-redes').innerHTML = redesHtml;
             
             // Configurar Botón Flotante de WhatsApp
@@ -667,34 +680,73 @@ async function loadCategoriasMenu() {
     const res = await fetch('/api/categorias/tree');
     const categorias = await res.json();
     const dMenu = document.getElementById('nav-dropdown-menu');
-    if (dMenu && categorias.length > 0) {
+    if (dMenu && Array.isArray(categorias) && categorias.length > 0) {
       dMenu.innerHTML = '';
       categorias.forEach(cat => {
-        let h = '<li><a href="#productos" onclick="filCat(\'' + cat.nombre + '\')">' + cat.nombre;
-        if (cat.subcategorias.length > 0) {
-          h += ' <i class="fas fa-chevron-right" style="font-size:10px;"></i></a><ul class="submenu">';
+        const li = document.createElement('li');
+        const a = document.createElement('a');
+        a.href = '#productos';
+        a.textContent = cat.nombre;
+        a.addEventListener('click', () => filCat(cat.nombre));
+        if (Array.isArray(cat.subcategorias) && cat.subcategorias.length > 0) {
+          const icon = document.createElement('i');
+          icon.className = 'fas fa-chevron-right';
+          icon.style.fontSize = '10px';
+          icon.style.marginLeft = '4px';
+          a.appendChild(icon);
+          li.appendChild(a);
+
+          const ulSub = document.createElement('ul');
+          ulSub.className = 'submenu';
           cat.subcategorias.forEach(sub => {
-            h += '<li><a href="#productos" onclick="filSub(\'' + cat.nombre + '\', \'' + sub + '\')">' + sub + '</a></li>';
+            const subLi = document.createElement('li');
+            const subA = document.createElement('a');
+            subA.href = '#productos';
+            subA.textContent = sub;
+            subA.addEventListener('click', () => filSub(cat.nombre, sub));
+            subLi.appendChild(subA);
+            ulSub.appendChild(subLi);
           });
-          h += '</ul>';
+          li.appendChild(ulSub);
         } else {
-          h += '</a>';
+          li.appendChild(a);
         }
-        h += '</li>';
-        dMenu.innerHTML += h;
+        dMenu.appendChild(li);
       });
     }
     const cGrid = document.getElementById('categorias-grid');
-    if (cGrid && categorias.length > 0) {
+    if (cGrid && Array.isArray(categorias) && categorias.length > 0) {
       cGrid.innerHTML = '';
       categorias.forEach(cat => {
         const img = cat.imagen_url || 'img/logo.png';
-        cGrid.innerHTML += '<a href="#productos" class="cat-card" onclick="filCat(\'' + cat.nombre + '\')">' +
-          '<div class="cat-card-img"><img src="'+img+'" alt="'+cat.nombre+'" width="300" height="300" loading="lazy"></div>' +
-          '<div class="cat-card-info"><h3>' + cat.nombre + '</h3></div></a>';
+        const card = document.createElement('a');
+        card.href = '#productos';
+        card.className = 'cat-card';
+        card.addEventListener('click', () => filCat(cat.nombre));
+
+        const imgWrap = document.createElement('div');
+        imgWrap.className = 'cat-card-img';
+        const imgEl = document.createElement('img');
+        imgEl.src = img;
+        imgEl.alt = cat.nombre;
+        imgEl.width = 300;
+        imgEl.height = 300;
+        imgEl.loading = 'lazy';
+        imgWrap.appendChild(imgEl);
+
+        const info = document.createElement('div');
+        info.className = 'cat-card-info';
+        const h3 = document.createElement('h3');
+        h3.textContent = cat.nombre;
+        info.appendChild(h3);
+
+        card.appendChild(imgWrap);
+        card.appendChild(info);
+        cGrid.appendChild(card);
       });
     } else if (cGrid) {
-      document.querySelector('.categorias-cards-section').style.display = 'none';
+      const catSec = document.querySelector('.categorias-cards-section');
+      if (catSec) catSec.style.display = 'none';
     }
   } catch(e) { console.error(e); }
 }

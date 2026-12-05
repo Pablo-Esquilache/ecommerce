@@ -108,7 +108,12 @@ router.post('/mercadopago', async (req, res) => {
                     return res.status(404).send('Pedido no encontrado');
                 }
 
-                // Validar que el monto cobrado coincida con el total del pedido
+                // Validar moneda y que el monto cobrado coincida con el total del pedido
+                if (paymentInfo.currency_id && paymentInfo.currency_id !== 'ARS') {
+                    console.error(`🚨 [Webhooks] ALERTA DE SEGURIDAD: Moneda inesperada (${paymentInfo.currency_id}) en Pedido #${pedidoDetails.id}.`);
+                    return res.status(400).send('Moneda no soportada');
+                }
+
                 const montoCobrado = Number(paymentInfo.transaction_amount);
                 const totalEsperado = Number(pedidoDetails.total);
 
@@ -159,12 +164,14 @@ router.post('/mercadopago', async (req, res) => {
                     ]);
                     if (timerId) clearTimeout(timerId);
 
-                    // Si se intentó el correo de pago al cliente, verificar EXCLUSIVAMENTE su resultado
+                    // Si se intentó el correo de pago al cliente, verificar EXCLUSIVAMENTE su resultado real (no simulado)
                     if (clienteEmailIndex !== -1) {
                         const clienteResult = (Array.isArray(results) && results[clienteEmailIndex]) ? results[clienteEmailIndex] : null;
-                        if (clienteResult && clienteResult.status === 'fulfilled') {
+                        if (clienteResult && clienteResult.status === 'fulfilled' && !clienteResult.value?.simulated) {
                             await Pedido.marcarEmailPagoEnviado(pedidoDetails.id);
                             console.log(`✉️ [Webhooks] Pedido #${pedidoDetails.id} registrado con email_pago_enviado = true`);
+                        } else if (clienteResult && clienteResult.status === 'fulfilled' && clienteResult.value?.simulated) {
+                            console.warn(`⚠️ [Webhooks] Correo al cliente simulado en modo desarrollo para Pedido #${pedidoDetails.id}; no se marca email_pago_enviado.`);
                         } else {
                             const razonFallo = clienteResult?.reason || new Error('Timeout o fallo al despachar correo de pago al cliente');
                             console.error(`❌ [Webhooks] Falló o venció el despacho de correo al cliente para Pedido #${pedidoDetails.id}:`, razonFallo);

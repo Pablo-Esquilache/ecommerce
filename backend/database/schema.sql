@@ -149,8 +149,9 @@ CREATE TABLE "configuracion" (
 
 INSERT INTO "configuracion" ("id", "admin_nombre") VALUES (1, 'Administrador') ON CONFLICT ("id") DO NOTHING;
 
-INSERT INTO "administradores" ("email", "password", "nombre") 
-VALUES ('admin@ecommerce.com', '$2b$10$w4rYqL7yP0N3vV/Lh1D6YOSm9Gj2j3u4P5S8UvP6QxZ4E5wD0oM9q', 'Administrador Principal');
+-- IMPORTANTE (Seguridad): No incluir administradores con contraseñas predeterminadas en producción.
+-- Para crear el primer administrador en una tienda nueva, generar un hash bcrypt (costo 12) e insertar manualmente:
+-- INSERT INTO "administradores" ("email", "password", "nombre") VALUES ('tu-admin@dominio.com', '<BCRYPT_HASH_COST_12>', 'Administrador Principal');
 
 -- �ndices de Rendimiento
 CREATE INDEX IF NOT EXISTS idx_pedidos_cliente_id ON pedidos(cliente_id);

@@ -463,13 +463,14 @@ const adminController = {
         return res.status(500).json({ error: response.error || 'Error al generar el envío en Correo Argentino' });
       }
 
+      const trackingGuardado = response.tracking_number || `MICORREO-${id}`;
       await db.query(
         "UPDATE pedidos SET tracking_number = $1, estado = 'preparando_envio' WHERE id = $2",
-        [response.tracking_number, id]
+        [trackingGuardado, id]
       );
 
       try {
-        const pedidoDataForEmail = { ...pedido, tracking_number: response.tracking_number, estado: 'preparando_envio' };
+        const pedidoDataForEmail = { ...pedido, tracking_number: response.tracking_number || null, estado: 'preparando_envio' };
         if (pedidoDataForEmail.cliente_email) {
           await emailService.enviarCorreoPreparandoEnvio(pedidoDataForEmail.cliente_email, pedidoDataForEmail);
         }
@@ -477,7 +478,7 @@ const adminController = {
         console.error('Error enviando email automatizado al generar envio:', emailErr);
       }
 
-      res.json({ success: true, tracking_number: response.tracking_number });
+      res.json({ success: true, imported: true, tracking_number: response.tracking_number || null });
     } catch (e) {
       console.error('Error generarEnvio:', e);
       res.status(500).json({ error: 'Fallo interno al intentar generar el envío' });

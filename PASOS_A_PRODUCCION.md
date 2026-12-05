@@ -114,25 +114,17 @@ Todos estos cambios de código los tenés que hacer dentro del archivo `frontend
 
 ---
 
-## ✉️ 6. Mensaje de Prueba para el Cliente
+## ✉️ 6. Notas Técnicas y Checklist de Producción (Netlify + Supabase)
 
-*(Podés copiar, pegar y enviarle el siguiente mensaje directamente)*
-
-¡Hola! Ya está subida la primera versión de prueba del e-commerce para que puedas navegar, ver cómo está quedando y hacer simulaciones de compra.
-
-🌐 **Tu Tienda Online (La que verán tus clientes):**
-Link: https://mi-ecommerce-63ue.onrender.com/
-
-⚙️ **Tu Panel de Administración (Privado):**
-Desde acá vas a ver los pedidos que entran, cambiar sus estados, etc.
-Link: https://mi-ecommerce-63ue.onrender.com/admin/login.html
-- Usuario: `patricia@gmail.com`
-- Contraseña: `123456`
-
-💳 **Datos para Mercado Pago (Compras de prueba):**
-Para probar comprar sin gastar plata real, al momento de pagar elegí ingresar con cuenta de Mercado Pago y usá estos datos de prueba que generamos:
-- **Usuario:** `TESTUSER8508561653096638027`
-- **Contraseña:** `Ocj2wQuxW4`
-- **Código de Verificación:** `785591`
-
-Entrá, jugá bastante con la página, probá cambiar un pedido a "Enviado" desde el panel y cualquier duda me vas contando. ¡Que lo disfrutes!
+- **Variables de entorno obligatorias en producción:**
+  - `NODE_ENV=production`
+  - `DATABASE_URL` (usar connection pooler de Supabase)
+  - `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (nunca usar la `anon` key en el backend)
+  - `JWT_SECRET` (clave larga aleatoria)
+  - `MP_ACCESS_TOKEN` y `MP_WEBHOOK_SECRET`
+  - `PUBLIC_URL` (con `https://`)
+  - `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM` (obligatorias en producción; sin ellas el envío falla explícitamente)
+  - `STORE_NAME` (nombre del comercio en los correos)
+- **Límite de subida en Netlify Functions:** Netlify limita el payload de funciones síncronas a ~6 MB. Por ello, los archivos digitales (PDF/ZIP) subidos desde el panel admin no deben superar **~4,5 MB** (para archivos más grandes, subirlos manualmente al bucket `digitales` en Supabase).
+- **Credenciales de administrador:** nunca dejar credenciales de prueba ni usuarios por defecto en la base de datos o documentación. Crear el administrador inicial con contraseña fuerte (10+ caracteres, hash bcrypt costo 12).
+- **Prueba obligatoria antes de entregar la tienda:** ejecutar una compra completa en sandbox de Mercado Pago (checkout + webhook + email + descuento de stock) y una compra por transferencia.
