@@ -1,17 +1,15 @@
 const express = require('express');
 const router = express.Router();
-const rateLimit = require('express-rate-limit');
+const { createRateLimiter } = require('../middlewares/rateLimitHelper');
 const correoArgentinoService = require('../services/correoArgentino');
 
 const db = require('../config/database');
 
 // Limitar consultas masivas al cotizador para proteger credenciales y API de Correo Argentino
-const cotizarLimiter = rateLimit({
+const cotizarLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000, // 15 minutos
   max: 30, // 30 consultas por IP cada 15 min
   message: { error: 'Demasiadas consultas de envío consecutivas. Por favor, aguardá unos minutos antes de volver a cotizar.' },
-  standardHeaders: true,
-  legacyHeaders: false,
 });
 
 // Calcular costo de envio

@@ -2,15 +2,13 @@ const express = require('express');
 const router = express.Router();
 const pedidoController = require('../controllers/pedidoController');
 const authMiddleware = require('../middlewares/authMiddleware');
-const rateLimit = require('express-rate-limit');
+const { createRateLimiter } = require('../middlewares/rateLimitHelper');
 
 // Escudo contra ataques o spam de compras automatizadas (máximo 10 pedidos cada 15 minutos por IP)
-const checkoutLimiter = rateLimit({
+const checkoutLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     max: 10,
     message: { error: 'Demasiadas solicitudes de compra consecutivas. Por favor espera unos minutos antes de reintentar.' },
-    standardHeaders: true,
-    legacyHeaders: false,
 });
 
 // Crear un pedido (Checkout - Público con protección Rate-Limit)
