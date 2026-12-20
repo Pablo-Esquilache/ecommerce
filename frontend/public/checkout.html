@@ -83,7 +83,7 @@
                     </div>
                     <div style="display: flex; gap: 10px; align-items: flex-end;">
                         <div class="form-group" style="flex:1;"><label class="required">Código Postal</label><input type="text" id="codigo_postal" required></div>
-                        <div class="form-group"><button type="button" class="btn" style="background:#3498db; color:white; height:42px; padding:0 20px; line-height:42px;" onclick="calcularEnvio()">Calcular Envío</button></div>
+                        <div class="form-group" id="btn-calcular-envio-wrap" style="display:none;"><button type="button" class="btn" style="background:#3498db; color:white; height:42px; padding:0 20px; line-height:42px;" onclick="calcularEnvio()">Calcular Envío</button></div>
                     </div>
                     
                     <div id="opciones-envio-container" style="display:none; background:#f9f9f9; padding:15px; border-radius:6px; margin-bottom:15px; border:1px solid #e1e8ed;">
@@ -133,7 +133,7 @@
                 <span>Total a Pagar</span>
                 <span id="resumen-total">$0.00</span>
             </div>
-            <p style="color: #7f8c8d; font-size: 14px; margin-top: 15px; text-align: right; font-style: italic;">El envío es a cargo del cliente y se abona al momento de la entrega.</p>
+            <p id="resumen-envio-nota" style="color: #7f8c8d; font-size: 14px; margin-top: 15px; text-align: right; font-style: italic;"></p>
             </div>
         </div>
     </div>

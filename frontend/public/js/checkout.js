@@ -1,11 +1,20 @@
-document.addEventListener('DOMContentLoaded', () => {
+let checkoutConfig = {};
+
+document.addEventListener('DOMContentLoaded', async () => {
     let carrito = JSON.parse(localStorage.getItem('cart')) || [];
     if (carrito.length === 0) {
         window.location.href = '/';
         return;
     }
+
+    try {
+        const confRes = await fetch('/api/configuracion');
+        if (confRes.ok) checkoutConfig = await confRes.json();
+    } catch (err) {
+        console.error('Error cargando configuración en checkout:', err);
+    }
+
     renderSummary();
-    calcularEnvio(); // Calcular un envío inicial por defecto
     inicializarGeoRef(); // Iniciar selectores de GeoRef
 
     document.getElementById('checkout-form').addEventListener('submit', procesarCheckout);
@@ -30,24 +39,19 @@ document.addEventListener('DOMContentLoaded', () => {
         metodoPagoSelect.addEventListener('change', async (e) => {
             if (e.target.value === 'transferencia' || e.target.value === 'transferencia_usd') {
                 datosBancariosDiv.style.display = 'block';
-                try {
-                    const res = await fetch('/api/configuracion');
-                    const conf = await res.json();
-                    if (e.target.value === 'transferencia_usd') {
-                        document.getElementById('b_banco').innerText = conf.banco_usd_nombre || '-';
-                        document.getElementById('b_titular').innerText = conf.banco_usd_titular || '-';
-                        document.getElementById('b_cuit').innerText = conf.banco_usd_cuit || '-';
-                        document.getElementById('b_cbu').innerText = conf.banco_usd_cbu || '-';
-                        document.getElementById('b_alias').innerText = conf.banco_usd_alias || '-';
-                    } else {
-                        document.getElementById('b_banco').innerText = conf.banco_nombre || '-';
-                        document.getElementById('b_titular').innerText = conf.banco_titular || '-';
-                        document.getElementById('b_cuit').innerText = conf.banco_cuit || '-';
-                        document.getElementById('b_cbu').innerText = conf.banco_cbu || '-';
-                        document.getElementById('b_alias').innerText = conf.banco_alias || '-';
-                    }
-                } catch (err) {
-                    console.error('Error cargando los datos bancarios:', err);
+                const conf = checkoutConfig || {};
+                if (e.target.value === 'transferencia_usd') {
+                    document.getElementById('b_banco').innerText = conf.banco_usd_nombre || '-';
+                    document.getElementById('b_titular').innerText = conf.banco_usd_titular || '-';
+                    document.getElementById('b_cuit').innerText = conf.banco_usd_cuit || '-';
+                    document.getElementById('b_cbu').innerText = conf.banco_usd_cbu || '-';
+                    document.getElementById('b_alias').innerText = conf.banco_usd_alias || '-';
+                } else {
+                    document.getElementById('b_banco').innerText = conf.banco_nombre || '-';
+                    document.getElementById('b_titular').innerText = conf.banco_titular || '-';
+                    document.getElementById('b_cuit').innerText = conf.banco_cuit || '-';
+                    document.getElementById('b_cbu').innerText = conf.banco_cbu || '-';
+                    document.getElementById('b_alias').innerText = conf.banco_alias || '-';
                 }
             } else {
                 datosBancariosDiv.style.display = 'none';
@@ -103,6 +107,11 @@ function renderSummary() {
     document.getElementById('resumen-subtotal').innerText = `${sign}${subtotalCheckout.toFixed(2)}`;
     
     const seccionEnvio = document.getElementById('seccion-envio');
+    const btnCalcWrap = document.getElementById('btn-calcular-envio-wrap');
+    const opcionesContainer = document.getElementById('opciones-envio-container');
+    const notaResumen = document.getElementById('resumen-envio-nota');
+    const correoHabilitado = Boolean(checkoutConfig && checkoutConfig.correo_activo) && !isUSD;
+
     if (seccionEnvio) {
         if (!hayFisico && hayDigital) {
             seccionEnvio.style.display = 'none';
@@ -111,6 +120,8 @@ function renderSummary() {
             document.getElementById('partido').removeAttribute('required');
             document.getElementById('ciudad').removeAttribute('required');
             document.getElementById('codigo_postal').removeAttribute('required');
+            if (notaResumen) notaResumen.style.display = 'none';
+            seleccionarOpcionEnvio(0, 'Entrega Digital', 'Digital');
         } else {
             seccionEnvio.style.display = 'block';
             document.getElementById('direccion').setAttribute('required', 'true');
@@ -118,6 +129,20 @@ function renderSummary() {
             document.getElementById('partido').setAttribute('required', 'true');
             document.getElementById('ciudad').setAttribute('required', 'true');
             document.getElementById('codigo_postal').setAttribute('required', 'true');
+
+            if (btnCalcWrap) {
+                btnCalcWrap.style.display = correoHabilitado ? 'block' : 'none';
+            }
+            if (!correoHabilitado && opcionesContainer) {
+                opcionesContainer.style.display = 'none';
+            }
+            if (notaResumen) {
+                notaResumen.style.display = 'block';
+                notaResumen.innerText = correoHabilitado
+                    ? 'Ingresá tu Código Postal y hacé clic en "Calcular Envío" para cotizar con Correo Argentino.'
+                    : 'El envío se coordina directamente con el vendedor ($0 en este paso).';
+            }
+            seleccionarOpcionEnvio(0, correoHabilitado ? 'Correo Argentino' : 'A convenir con el vendedor', correoHabilitado ? '' : 'A_CONVENIR');
         }
         
         let avisoEnvio = document.getElementById('aviso-envio-dinamico');
@@ -128,29 +153,32 @@ function renderSummary() {
             avisoEnvio.style.fontSize = '14px';
             avisoEnvio.style.color = '#e67e22';
             avisoEnvio.style.fontWeight = 'bold';
-            seccionEnvio.parentNode.insertBefore(avisoEnvio, seccionEnvio.nextSibling); // Puesto afuera de seccionEnvio para que se vea siempre
+            seccionEnvio.parentNode.insertBefore(avisoEnvio, seccionEnvio.nextSibling);
         }
         
         let mensajes = [];
         if (hayDigital) {
             mensajes.push('📧 <b>Producto Digital:</b> Una vez confirmado el pago, recibirás automáticamente un correo con el acceso a tu material.');
         }
-        if (hayFisico) {
+        if (hayFisico && !correoHabilitado) {
             mensajes.push('⚠️ <b>Producto Físico:</b> El envío se coordina directamente con el vendedor posterior a la compra.');
         }
         
         avisoEnvio.innerHTML = mensajes.join('<br><br>');
+        avisoEnvio.style.display = mensajes.length > 0 ? 'block' : 'none';
     }
 }
 
 async function calcularEnvio() {
+    const isUSD = localStorage.getItem('currency') === 'USD';
+    if (!checkoutConfig || !checkoutConfig.correo_activo || isUSD) return;
+
     const cp = document.getElementById('codigo_postal').value;
     const opcionesContainer = document.getElementById('opciones-envio-container');
     const opcionesLista = document.getElementById('opciones-envio-lista');
     
     if (!cp || cp.length < 4) return;
     
-    const isUSD = localStorage.getItem('currency') === 'USD';
     const sign = isUSD ? 'USD $' : '$';
 
     try {
