@@ -210,9 +210,11 @@ function renderAdminPedidos(pedidos) {
         const esConvenir = metodoEnvioStr.includes('convenir');
 
         if (!esDigital) {
-            if (p.tracking_number) {
+            const yaExportado = Boolean(p.tracking_number) || ['preparando_envio', 'enviado', 'entregado'].includes(p.estado);
+            if (yaExportado) {
+                const trkLabel = p.tracking_number ? `Tracking: ${escapeHtml(p.tracking_number)}` : `Exportado a MiCorreo (Orden #${p.id})`;
                 envioHtml = `
-                    <div style="color:#2ecc71; font-size:14px; margin-bottom: 2px;" title="Exportado a MiCorreo (Orden #${p.id})"><i class="fas fa-check-circle"></i></div>
+                    <div style="color:#2ecc71; font-size:14px; margin-bottom: 2px;" title="${trkLabel}"><i class="fas fa-check-circle"></i></div>
                 `;
             } else if (adminCorreoActivo) {
                 envioHtml = `
@@ -481,16 +483,16 @@ function renderAdminProductos(lista) {
             : '<span style="background: #f3f4f6; color: #4b5563; padding: 3px 8px; border-radius: 4px; font-size: 0.85em; font-weight: bold;">📦 Físico</span>';
 
         pTB.innerHTML += `<tr>
-            <td>${p.id}</td>
-            <td><img src="${p.imagen_1 || ''}" width="40" height="40" style="object-fit:cover; border-radius:4px; background:#f0f0f0;"></td>
-            <td>${p.nombre}</td>
+            <td>${Number(p.id) || 0}</td>
+            <td><img src="${escapeHtml(p.imagen_1 || '')}" alt="${escapeHtml(p.nombre || '')}" width="40" height="40" style="object-fit:cover; border-radius:4px; background:#f0f0f0;"></td>
+            <td>${escapeHtml(p.nombre)}</td>
             <td>${tipoDisplay}</td>
-            <td><div style="font-size:0.9em;font-weight:bold;">ARS ${p.precio}</div><div style="font-size:0.8em;color:gray;">USD ${p.precio_usd || 0}</div></td>
+            <td><div style="font-size:0.9em;font-weight:bold;">ARS ${Number(p.precio) || 0}</div><div style="font-size:0.8em;color:gray;">USD ${Number(p.precio_usd) || 0}</div></td>
             <td>${stockDisplay}</td>
             <td style="display:flex; gap:10px; align-items:center;">
-                <button class="btn" style="background:#f1c40f; color:#fff; padding: 4px 8px;" onclick="editarProducto(${p.id})">Editar</button>
+                <button class="btn" style="background:#f1c40f; color:#fff; padding: 4px 8px;" onclick="editarProducto(${Number(p.id) || 0})">Editar</button>
                 <label class="switch" title="Activar/Desactivar Producto">
-                    <input type="checkbox" ${p.activo ? 'checked' : ''} onchange="toggleProductoActivo(${p.id})">
+                    <input type="checkbox" ${p.activo ? 'checked' : ''} onchange="toggleProductoActivo(${Number(p.id) || 0})">
                     <span class="slider"></span>
                 </label>
             </td>
@@ -1261,27 +1263,72 @@ async function loadCategorias() {
         tbody.innerHTML = '';
         currentCategorias.forEach(cat => {
             const tr = document.createElement('tr');
-            
-            // Highlight if missing image
-            const imgHtml = cat.imagen_url 
-                ? `<img src="${cat.imagen_url}" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px;">`
-                : `<div style="width: 50px; height: 50px; background: #ffebee; border: 1px dashed #f44336; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #f44336;" title="Falta imagen"><i class="fas fa-exclamation-triangle"></i></div>`;
-            
-            // Subcategorias badges
-            const subsHtml = cat.subcategorias.map(sub => 
-                `<span style="background: #e2e8f0; padding: 2px 8px; border-radius: 12px; font-size: 12px; margin-right: 4px; display: inline-block; margin-bottom: 4px;">${sub} <i class="fas fa-times" style="cursor:pointer; color:#999; margin-left:4px;" onclick="deleteSubcategoria('${cat.nombre}', '${sub}')"></i></span>`
-            ).join('') || '<span style="color: #999; font-size: 13px;">Sin subcategorías</span>';
-            
-            tr.innerHTML = `
-                <td>${imgHtml}</td>
-                <td><strong>${cat.nombre}</strong></td>
-                <td>${subsHtml}</td>
-                <td>
-                    <button class="btn btn-sm btn-secondary" onclick="openCategoriaModal(${cat.id}, '${cat.nombre}', '${cat.imagen_url || ''}')" title="Editar Categoría"><i class="fas fa-edit"></i></button>
-                    <button class="btn btn-sm btn-primary" onclick="openSubcategoriaModal(${cat.id})" title="Añadir Subcategoría"><i class="fas fa-plus"></i> Sub</button>
-                    <button class="btn btn-sm" style="background: #e74c3c; color: white;" onclick="deleteCategoria('${cat.nombre}')" title="Eliminar"><i class="fas fa-trash"></i></button>
-                </td>
-            `;
+
+            const tdImg = document.createElement('td');
+            if (cat.imagen_url) {
+                const imgEl = document.createElement('img');
+                imgEl.src = cat.imagen_url;
+                imgEl.alt = cat.nombre || '';
+                imgEl.style.cssText = 'width: 50px; height: 50px; object-fit: cover; border-radius: 4px;';
+                tdImg.appendChild(imgEl);
+            } else {
+                tdImg.innerHTML = `<div style="width: 50px; height: 50px; background: #ffebee; border: 1px dashed #f44336; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: #f44336;" title="Falta imagen"><i class="fas fa-exclamation-triangle"></i></div>`;
+            }
+
+            const tdNombre = document.createElement('td');
+            const strongNombre = document.createElement('strong');
+            strongNombre.textContent = cat.nombre || '';
+            tdNombre.appendChild(strongNombre);
+
+            const tdSubs = document.createElement('td');
+            if (Array.isArray(cat.subcategorias) && cat.subcategorias.length > 0) {
+                cat.subcategorias.forEach(sub => {
+                    const badge = document.createElement('span');
+                    badge.style.cssText = 'background: #e2e8f0; padding: 2px 8px; border-radius: 12px; font-size: 12px; margin-right: 4px; display: inline-block; margin-bottom: 4px;';
+                    badge.appendChild(document.createTextNode(`${sub} `));
+                    const icon = document.createElement('i');
+                    icon.className = 'fas fa-times';
+                    icon.style.cssText = 'cursor:pointer; color:#999; margin-left:4px;';
+                    icon.addEventListener('click', () => deleteSubcategoria(cat.nombre, sub));
+                    badge.appendChild(icon);
+                    tdSubs.appendChild(badge);
+                });
+            } else {
+                const emptySpan = document.createElement('span');
+                emptySpan.style.cssText = 'color: #999; font-size: 13px;';
+                emptySpan.textContent = 'Sin subcategorías';
+                tdSubs.appendChild(emptySpan);
+            }
+
+            const tdActions = document.createElement('td');
+            const btnEdit = document.createElement('button');
+            btnEdit.className = 'btn btn-sm btn-secondary';
+            btnEdit.title = 'Editar Categoría';
+            btnEdit.innerHTML = '<i class="fas fa-edit"></i>';
+            btnEdit.addEventListener('click', () => openCategoriaModal(cat.id, cat.nombre, cat.imagen_url || ''));
+
+            const btnAddSub = document.createElement('button');
+            btnAddSub.className = 'btn btn-sm btn-primary';
+            btnAddSub.title = 'Añadir Subcategoría';
+            btnAddSub.style.marginLeft = '4px';
+            btnAddSub.innerHTML = '<i class="fas fa-plus"></i> Sub';
+            btnAddSub.addEventListener('click', () => openSubcategoriaModal(cat.id));
+
+            const btnDel = document.createElement('button');
+            btnDel.className = 'btn btn-sm';
+            btnDel.style.cssText = 'background: #e74c3c; color: white; margin-left: 4px;';
+            btnDel.title = 'Eliminar';
+            btnDel.innerHTML = '<i class="fas fa-trash"></i>';
+            btnDel.addEventListener('click', () => deleteCategoria(cat.nombre));
+
+            tdActions.appendChild(btnEdit);
+            tdActions.appendChild(btnAddSub);
+            tdActions.appendChild(btnDel);
+
+            tr.appendChild(tdImg);
+            tr.appendChild(tdNombre);
+            tr.appendChild(tdSubs);
+            tr.appendChild(tdActions);
             tbody.appendChild(tr);
         });
 
@@ -1290,10 +1337,12 @@ async function loadCategorias() {
         const subcatSelect = document.getElementById('prod-subcat');
         if (catSelect && subcatSelect) {
             const currentCatVal = catSelect.value;
-            const currentSubVal = subcatSelect.value;
             catSelect.innerHTML = '<option value="">Seleccione...</option>';
             currentCategorias.forEach(cat => {
-                catSelect.innerHTML += '<option value="' + cat.nombre + '">' + cat.nombre + '</option>';
+                const opt = document.createElement('option');
+                opt.value = cat.nombre;
+                opt.textContent = cat.nombre;
+                catSelect.appendChild(opt);
             });
             catSelect.value = currentCatVal;
             if (typeof updateSubcategoriesSelect === 'function') {

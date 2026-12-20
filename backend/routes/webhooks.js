@@ -108,16 +108,16 @@ router.post('/mercadopago', async (req, res) => {
                     return res.status(404).send('Pedido no encontrado');
                 }
 
-                // Validar moneda y que el monto cobrado coincida con el total del pedido
-                if (paymentInfo.currency_id && paymentInfo.currency_id !== 'ARS') {
-                    console.error(`🚨 [Webhooks] ALERTA DE SEGURIDAD: Moneda inesperada (${paymentInfo.currency_id}) en Pedido #${pedidoDetails.id}.`);
+                // Validar moneda estricta ARS y coincidencia exacta del importe (±$0.01 por redondeo)
+                if (paymentInfo.currency_id !== 'ARS') {
+                    console.error(`🚨 [Webhooks] ALERTA DE SEGURIDAD: Moneda inválida o ausente (${paymentInfo.currency_id}) en Pedido #${pedidoDetails.id}.`);
                     return res.status(400).send('Moneda no soportada');
                 }
 
                 const montoCobrado = Number(paymentInfo.transaction_amount);
                 const totalEsperado = Number(pedidoDetails.total);
 
-                if (isNaN(montoCobrado) || montoCobrado < (totalEsperado - 0.01)) {
+                if (isNaN(montoCobrado) || Math.abs(montoCobrado - totalEsperado) > 0.01) {
                     console.error(`🚨 [Webhooks] ALERTA DE SEGURIDAD: Discrepancia de monto en Pedido #${pedidoDetails.id}. Esperado: ${totalEsperado}, Cobrado: ${montoCobrado}`);
                     return res.status(400).send('Monto abonado inconsistente con el total del pedido');
                 }

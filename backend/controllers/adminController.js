@@ -452,8 +452,8 @@ const adminController = {
         return res.status(400).json({ error: 'El servicio de Correo Argentino no está activo' });
       }
 
-      if (pedido.tracking_number) {
-        return res.status(400).json({ error: 'El pedido ya tiene un envío generado' });
+      if (pedido.tracking_number || ['preparando_envio', 'enviado', 'entregado'].includes(pedido.estado)) {
+        return res.status(400).json({ error: 'El pedido ya tiene un envío generado o en curso' });
       }
 
       const correoArgentinoService = require('../services/correoArgentino');
@@ -463,14 +463,15 @@ const adminController = {
         return res.status(500).json({ error: response.error || 'Error al generar el envío en Correo Argentino' });
       }
 
-      const trackingGuardado = response.tracking_number || `MICORREO-${id}`;
+      // Nunca guardar un ID interno como tracking ficticio: si MiCorreo no devuelve tracking real, queda NULL
+      const trackingReal = response.tracking_number || null;
       await db.query(
         "UPDATE pedidos SET tracking_number = $1, estado = 'preparando_envio' WHERE id = $2",
-        [trackingGuardado, id]
+        [trackingReal, id]
       );
 
       try {
-        const pedidoDataForEmail = { ...pedido, tracking_number: response.tracking_number || null, estado: 'preparando_envio' };
+        const pedidoDataForEmail = { ...pedido, tracking_number: trackingReal, estado: 'preparando_envio' };
         if (pedidoDataForEmail.cliente_email) {
           await emailService.enviarCorreoPreparandoEnvio(pedidoDataForEmail.cliente_email, pedidoDataForEmail);
         }
@@ -478,7 +479,7 @@ const adminController = {
         console.error('Error enviando email automatizado al generar envio:', emailErr);
       }
 
-      res.json({ success: true, imported: true, tracking_number: response.tracking_number || null });
+      res.json({ success: true, imported: true, tracking_number: trackingReal });
     } catch (e) {
       console.error('Error generarEnvio:', e);
       res.status(500).json({ error: 'Fallo interno al intentar generar el envío' });

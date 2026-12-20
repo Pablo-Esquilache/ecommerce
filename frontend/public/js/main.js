@@ -307,11 +307,24 @@ function renderSeccionProductos(parentContainer, titulo, productos, currentPage,
                 </div>
             </a>
             <div style="padding: 0 20px 20px;">
-                <button class="btn btn-block btn-add" onclick="agregarAlCarrito(${prod.id}, '${escapeHtml(prod.nombre).replace(/'/g, "\\'")}', ${prod.precio}, ${parseFloat(prod.precio_usd) || 0}, '${escapeHtml(img)}', '${escapeHtml(prod.tipo_producto || 'fisico')}')">
+                <button type="button" class="btn btn-block btn-add">
                     Agregar al Carrito
                 </button>
             </div>
         `;
+        const addBtn = card.querySelector('.btn-add');
+        if (addBtn) {
+            addBtn.addEventListener('click', () => {
+                agregarAlCarrito(
+                    prod.id,
+                    prod.nombre,
+                    Number(prod.precio) || 0,
+                    parseFloat(prod.precio_usd) || 0,
+                    img,
+                    prod.tipo_producto || 'fisico'
+                );
+            });
+        }
         grid.appendChild(card);
     });
     parentContainer.appendChild(grid);
