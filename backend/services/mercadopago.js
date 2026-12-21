@@ -37,7 +37,8 @@ const mercadopagoService = {
         payer: {
           name: cliente.nombre,
           surname: cliente.apellido,
-          email: cliente.email,
+          // Se omite payer.email a propósito para evitar choques en Checkout Pro
+          // cuando el comprador usa otro email en su cuenta de Mercado Pago (o en sandbox).
         },
         back_urls: {
           success: `${basePath}/api/webhooks/mercadopago/return?status=success`,
