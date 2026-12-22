@@ -201,28 +201,63 @@ async function calcularEnvio() {
             return;
         }
 
-        if (data.success) {
-            let html = '';
+        if (data.success && Array.isArray(data.opciones)) {
+            opcionesLista.innerHTML = '';
             data.opciones.forEach((opcion, index) => {
-                const checked = index === 0 ? 'checked' : '';
-                html += `
-                    <div style="padding: 10px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 8px; cursor: pointer;" onclick="document.getElementById('envio_${index}').click()">
-                        <label style="display:flex; align-items:center; cursor:pointer; margin:0;">
-                            <input type="radio" name="opcion_envio" id="envio_${index}" value="${opcion.costo}" data-nombre="${opcion.nombre}" data-id="${opcion.id}" ${checked} onchange="seleccionarOpcionEnvio(${opcion.costo}, '${opcion.nombre}', '${opcion.id}')" style="margin-right: 10px;">
-                            <div style="flex:1;">
-                                <strong style="display:block;">${opcion.nombre}</strong>
-                                <span style="font-size:12px; color:#7f8c8d;">${opcion.tiempo_entrega}</span>
-                            </div>
-                            <strong style="color:#2c3e50;">${sign}${opcion.costo.toFixed(2)}</strong>
-                        </label>
-                    </div>
-                `;
+                const costoNum = Number(opcion.costo) || 0;
+                const card = document.createElement('div');
+                card.style.cssText = 'padding: 10px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 8px; cursor: pointer;';
+
+                const label = document.createElement('label');
+                label.style.cssText = 'display:flex; align-items:center; cursor:pointer; margin:0;';
+
+                const radio = document.createElement('input');
+                radio.type = 'radio';
+                radio.name = 'opcion_envio';
+                radio.id = `envio_${index}`;
+                radio.value = String(costoNum);
+                radio.checked = index === 0;
+                radio.style.marginRight = '10px';
+                radio.addEventListener('change', () => {
+                    seleccionarOpcionEnvio(costoNum, opcion.nombre, opcion.id);
+                });
+
+                const infoDiv = document.createElement('div');
+                infoDiv.style.flex = '1';
+
+                const nombreStrong = document.createElement('strong');
+                nombreStrong.style.display = 'block';
+                nombreStrong.textContent = opcion.nombre || 'Envío';
+
+                const tiempoSpan = document.createElement('span');
+                tiempoSpan.style.cssText = 'font-size:12px; color:#7f8c8d;';
+                tiempoSpan.textContent = opcion.tiempo_entrega || '';
+
+                infoDiv.appendChild(nombreStrong);
+                infoDiv.appendChild(tiempoSpan);
+
+                const precioStrong = document.createElement('strong');
+                precioStrong.style.color = '#2c3e50';
+                precioStrong.textContent = `${sign}${costoNum.toFixed(2)}`;
+
+                label.appendChild(radio);
+                label.appendChild(infoDiv);
+                label.appendChild(precioStrong);
+                card.appendChild(label);
+
+                card.addEventListener('click', (ev) => {
+                    if (ev.target !== radio) {
+                        radio.checked = true;
+                        seleccionarOpcionEnvio(costoNum, opcion.nombre, opcion.id);
+                    }
+                });
+
+                opcionesLista.appendChild(card);
             });
-            opcionesLista.innerHTML = html;
             
             // Auto select the first one
             if (data.opciones.length > 0) {
-                seleccionarOpcionEnvio(data.opciones[0].costo, data.opciones[0].nombre, data.opciones[0].id);
+                seleccionarOpcionEnvio(Number(data.opciones[0].costo) || 0, data.opciones[0].nombre, data.opciones[0].id);
             }
         } else {
             // Mostrar fallback limpio (A convenir con el vendedor)

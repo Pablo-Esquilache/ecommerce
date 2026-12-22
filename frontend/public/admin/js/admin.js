@@ -1514,9 +1514,12 @@ function updateSubcategoriesSelect() {
     if (!catNombre) return;
     
     const catObj = currentCategorias.find(c => c.nombre === catNombre);
-    if (catObj && catObj.subcategorias) {
+    if (catObj && Array.isArray(catObj.subcategorias)) {
         catObj.subcategorias.forEach(sub => {
-            subcatSelect.innerHTML += '<option value=\"' + sub + '\">' + sub + '</option>';
+            const option = document.createElement('option');
+            option.value = sub;
+            option.textContent = sub;
+            subcatSelect.appendChild(option);
         });
     }
     

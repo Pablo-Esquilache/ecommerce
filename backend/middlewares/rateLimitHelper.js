@@ -8,10 +8,12 @@ function getClientIp(req) {
   const nfIp = req.headers && req.headers['x-nf-client-connection-ip'];
   if (nfIp) return String(nfIp).trim();
 
+  if (req.ip) return String(req.ip).trim();
+
   const forwarded = req.headers && req.headers['x-forwarded-for'];
   if (forwarded) return String(forwarded).split(',')[0].trim();
 
-  return req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
+  return (req.socket && req.socket.remoteAddress) || 'unknown';
 }
 
 function createRateLimiter(options) {
