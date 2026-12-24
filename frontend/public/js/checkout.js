@@ -262,15 +262,37 @@ async function calcularEnvio() {
         } else {
             // Mostrar fallback limpio (A convenir con el vendedor)
             console.warn("Cotización no disponible:", data.error || data.message || 'Servicio desactivado');
-            opcionesLista.innerHTML = `
-                <div style="padding: 12px; border: 1px solid #f0c36d; border-radius: 6px; background:#fff8e1; color:#795548;">
-                    <p style="margin:0 0 8px 0; font-weight:600;"><i class="fas fa-info-circle"></i> Envío a convenir con el vendedor</p>
-                    <label style="display:flex; align-items:center; cursor:pointer; margin:0; font-size:14px;">
-                        <input type="radio" name="opcion_envio" id="envio_convenir" value="0" checked onchange="seleccionarOpcionEnvio(0, 'A convenir con el vendedor', 'A_CONVENIR')">
-                        <span style="margin-left: 8px;">El costo del envío se coordinará directamente luego de la compra ($0 en este paso).</span>
-                    </label>
-                </div>
-            `;
+            opcionesLista.innerHTML = '';
+            const fallbackBox = document.createElement('div');
+            fallbackBox.style.cssText = 'padding: 12px; border: 1px solid #f0c36d; border-radius: 6px; background:#fff8e1; color:#795548;';
+
+            const fallbackTitle = document.createElement('p');
+            fallbackTitle.style.cssText = 'margin:0 0 8px 0; font-weight:600;';
+            fallbackTitle.innerHTML = '<i class="fas fa-info-circle"></i> Envío a convenir con el vendedor';
+
+            const fallbackLabel = document.createElement('label');
+            fallbackLabel.style.cssText = 'display:flex; align-items:center; cursor:pointer; margin:0; font-size:14px;';
+
+            const fallbackRadio = document.createElement('input');
+            fallbackRadio.type = 'radio';
+            fallbackRadio.name = 'opcion_envio';
+            fallbackRadio.id = 'envio_convenir';
+            fallbackRadio.value = '0';
+            fallbackRadio.checked = true;
+            fallbackRadio.addEventListener('change', () => {
+                seleccionarOpcionEnvio(0, 'A convenir con el vendedor', 'A_CONVENIR');
+            });
+
+            const fallbackText = document.createElement('span');
+            fallbackText.style.marginLeft = '8px';
+            fallbackText.textContent = 'El costo del envío se coordinará directamente luego de la compra ($0 en este paso).';
+
+            fallbackLabel.appendChild(fallbackRadio);
+            fallbackLabel.appendChild(fallbackText);
+            fallbackBox.appendChild(fallbackTitle);
+            fallbackBox.appendChild(fallbackLabel);
+            opcionesLista.appendChild(fallbackBox);
+
             seleccionarOpcionEnvio(0, 'A convenir con el vendedor', 'A_CONVENIR');
             return;
         }
