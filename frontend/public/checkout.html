@@ -3,140 +3,206 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Checkout | ElectroShop</title>
+    <title>Checkout | Tienda Online</title>
+    <link rel="icon" type="image/png" href="/img/logo.png">
     <link rel="stylesheet" href="/css/style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        .checkout-wrapper { margin-top: 100px; margin-bottom: 60px; }
-        .checkout-grid {
-            display: flex; gap: 40px; width: 100%;
-        }
+        body { background-color: var(--color-surface); }
+        .checkout-wrapper { margin-top: 92px; margin-bottom: var(--space-5); }
+        .checkout-grid { display: flex; gap: var(--space-4); width: 100%; align-items: flex-start; }
         .form-section, .summary-section {
-            background: var(--white);
-            padding: 30px;
-            border-radius: 8px;
-            box-shadow: var(--shadow);
+            background: var(--color-background);
+            border: 1px solid var(--color-border);
+            padding: var(--space-3);
+            border-radius: var(--radius-card);
+            box-shadow: var(--shadow-subtle);
             flex: 1;
         }
-        .form-group { margin-bottom: 15px; }
-        .form-group label { display: block; margin-bottom: 5px; font-weight: 600; }
-        .form-group input, .form-group select {
-            width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 4px;
+        .summary-section { max-width: 420px; position: sticky; top: 88px; }
+        .form-section h2, .summary-section h2 { margin-bottom: var(--space-2); }
+        .form-section h3 {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--color-text);
+            margin: var(--space-3) 0 var(--space-2);
+            padding-top: var(--space-2);
+            border-top: 1px solid var(--color-border);
         }
+        .form-section h3:first-of-type { margin-top: 0; padding-top: 0; border-top: none; }
+        .form-group { margin-bottom: var(--space-2); }
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--color-text);
+        }
+        .form-group input, .form-group select {
+            width: 100%;
+            min-height: 44px;
+            padding: 10px 12px;
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-control);
+            background-color: var(--color-background);
+            color: var(--color-text);
+            font-size: 15px;
+        }
+        .form-group input:focus, .form-group select:focus { border-color: var(--color-brand); }
         .summary-item {
-            display: flex; justify-content: space-between; border-bottom: 1px solid var(--border); padding: 10px 0;
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            border-bottom: 1px solid var(--color-border);
+            padding: 12px 0;
+            font-size: 14px;
+            color: var(--color-text);
         }
         .summary-total {
-            display: flex; justify-content: space-between; font-size: 20px; font-weight: bold; margin-top: 20px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--color-text);
+            margin-top: var(--space-2);
         }
+        .required::after { content: " *"; color: var(--color-error); }
         @media (max-width: 768px) {
-            .checkout-grid { flex-direction: column-reverse; gap: 20px; }
-            .form-section, .summary-section { padding: 20px; }
+            .checkout-grid { flex-direction: column-reverse; gap: var(--space-3); }
+            .summary-section { max-width: 100%; position: static; width: 100%; }
+            .form-section, .summary-section { padding: var(--space-2); }
         }
-        .required::after { content: " *"; color: var(--secondary); }
     </style>
-
-    <!-- Sentry Error Tracking -->
 </head>
 <body>
+    <!-- Encabezado minimalista sin distracciones en el pago -->
     <nav class="navbar">
         <div class="nav-container">
             <div class="logo">
-                <a href="/"><img src="/img/logo.png" alt="ElectroShop" style="height: 65px; display: block; margin: 5px 0;"></a>
+                <a href="/"><img src="/img/logo.png" alt="Logo de la Tienda"></a>
             </div>
+            <a href="/" class="btn btn-tertiary"><i class="fas fa-arrow-left" aria-hidden="true"></i> Seguir comprando</a>
         </div>
     </nav>
 
-    <div class="container checkout-wrapper">
-        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 20px;">
-            <a href="javascript:history.back()" class="btn" style="background: #95a5a6; color: #fff; text-decoration: none; padding: 10px 20px; border-radius: 4px; font-size: 16px;"><i class="fas fa-arrow-left"></i> Volver a la tienda</a>
-        </div>
-        
+    <main class="container checkout-wrapper">
         <div class="checkout-grid">
             <!-- Formulario del Cliente -->
             <div class="form-section">
-                <h2 style="margin-top: 0; margin-bottom: 20px;">Datos de Envío y Facturación</h2>
+                <h1>Finalizar compra</h1>
+                <p style="color: var(--color-text-secondary); font-size: 14px; margin: 6px 0 var(--space-3);">Completá tus datos para procesar tu pedido como invitado.</p>
+
                 <form id="checkout-form">
-                <h3>Información Personal</h3>
-                <div style="display: flex; gap: 15px; flex-wrap: wrap;">
-                    <div class="form-group" style="flex:1; min-width: 150px;"><label class="required">Nombre</label><input type="text" id="nombre" required></div>
-                    <div class="form-group" style="flex:1; min-width: 150px;"><label class="required">Apellido</label><input type="text" id="apellido" required></div>
-                </div>
-                <div class="form-group"><label class="required">Email</label><input type="email" id="email" required></div>
-                <div class="form-group"><label class="required">Teléfono</label><input type="text" id="telefono" required></div>
-                <div class="form-group"><label>Género (Opcional)</label>
-                    <select id="genero">
-                        <option value="">Seleccionar...</option>
-                        <option value="femenino">Femenino</option>
-                        <option value="masculino">Masculino</option>
-                        <option value="otro">Otro</option>
-                    </select>
-                </div>
-                
-                <div id="seccion-envio">
-                    <h3 style="margin-top: 20px;">Dirección de Envío</h3>
-                    <div class="form-group"><label class="required">Dirección Completa</label><input type="text" id="direccion" required></div>
-                    <div style="display: flex; gap: 15px; flex-wrap: wrap;">
-                        <div class="form-group" style="flex:1; min-width:150px;"><label class="required">Provincia</label><select id="provincia" required><option value="">Cargando...</option></select></div>
-                        <div class="form-group" style="flex:1; min-width:150px;"><label class="required">Partido/Depto</label><select id="partido" required disabled><option value="">Elija Provincia...</option></select></div>
-                        <div class="form-group" style="flex:1; min-width:150px;"><label class="required">Localidad</label><select id="ciudad" required disabled><option value="">Elija Partido...</option></select></div>
-                    </div>
-                    <div style="display: flex; gap: 10px; align-items: flex-end;">
-                        <div class="form-group" style="flex:1;"><label class="required">Código Postal</label><input type="text" id="codigo_postal" required></div>
-                        <div class="form-group" id="btn-calcular-envio-wrap" style="display:none;"><button type="button" class="btn" style="background:#3498db; color:white; height:42px; padding:0 20px; line-height:42px;" onclick="calcularEnvio()">Calcular Envío</button></div>
-                    </div>
-                    
-                    <div id="opciones-envio-container" style="display:none; background:#f9f9f9; padding:15px; border-radius:6px; margin-bottom:15px; border:1px solid #e1e8ed;">
-                        <h4 style="margin-top:0; margin-bottom:10px;"><i class="fas fa-truck"></i> Opciones de Envío</h4>
-                        <div id="opciones-envio-lista">
-                            <!-- Opciones cargadas dinámicamente -->
+                    <h3>Información personal</h3>
+                    <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+                        <div class="form-group" style="flex:1; min-width: 160px;">
+                            <label for="nombre" class="required">Nombre</label>
+                            <input type="text" id="nombre" required>
+                        </div>
+                        <div class="form-group" style="flex:1; min-width: 160px;">
+                            <label for="apellido" class="required">Apellido</label>
+                            <input type="text" id="apellido" required>
                         </div>
                     </div>
-                </div>
+                    <div class="form-group">
+                        <label for="email" class="required">Email</label>
+                        <input type="email" id="email" required placeholder="nombre@ejemplo.com">
+                    </div>
+                    <div class="form-group">
+                        <label for="telefono" class="required">Teléfono</label>
+                        <input type="text" id="telefono" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="genero">Género (opcional)</label>
+                        <select id="genero">
+                            <option value="">Seleccionar...</option>
+                            <option value="femenino">Femenino</option>
+                            <option value="masculino">Masculino</option>
+                            <option value="otro">Otro</option>
+                        </select>
+                    </div>
 
-                <h3 style="margin-top: 20px;">Método de Pago</h3>
-                <div class="form-group">
-                    <select id="metodo_pago" required>
-                        <option value="mercadopago">Mercado Pago</option>
-                        <option value="transferencia">Transferencia Bancaria</option>
-                    </select>
-                </div>
-                
-                <div id="datos-bancarios" style="display:none; background:#f4f6f8; padding:15px; border-radius:6px; margin-top:15px; border:1px solid #dcdde1;">
-                     <h4 style="margin-top:0; margin-bottom:15px; color:#2c3e50;"><i class="fas fa-money-check-alt"></i> Datos para la Transferencia</h4>
-                     <div style="font-size:14px; color:#34495e; display:grid; gap:8px;">
-                         <div style="display:flex; justify-content:space-between;"><strong>Banco / Plataforma:</strong> <span id="b_banco">-</span></div>
-                         <div style="display:flex; justify-content:space-between;"><strong>Titular:</strong> <span id="b_titular">-</span></div>
-                         <div style="display:flex; justify-content:space-between;"><strong>CUIT / Identificación:</strong> <span id="b_cuit">-</span></div>
-                         <div style="display:flex; justify-content:space-between; align-items:center;"><strong>CBU / CVU:</strong> <div style="display:flex; gap:10px;"><span id="b_cbu" style="font-family:monospace; background:#fff; padding:2px 6px; border-radius:3px; border:1px solid #eee;">-</span></div></div>
-                         <div style="display:flex; justify-content:space-between; align-items:center;"><strong>Alias:</strong> <div style="display:flex; gap:10px;"><span id="b_alias" style="font-family:monospace; background:#fff; padding:2px 6px; border-radius:3px; border:1px solid #eee;">-</span></div></div>
-                     </div>
-                     <p style="margin-top:15px; margin-bottom:0; font-size:13px; color:#7f8c8d; border-top:1px dashed #ccc; padding-top:10px;">
-                        <em>Por favor, realiza la transferencia desde tu banca online. Te enviaremos estos datos también por correo al confirmar el pedido para mayor comodidad. Tu orden se despachará cuando el pago sea validado.</em>
-                     </p>
-                </div>
+                    <div id="seccion-envio">
+                        <h3>Dirección de envío</h3>
+                        <div class="form-group">
+                            <label for="direccion" class="required">Dirección completa</label>
+                            <input type="text" id="direccion" required>
+                        </div>
+                        <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+                            <div class="form-group" style="flex:1; min-width:160px;">
+                                <label for="provincia" class="required">Provincia</label>
+                                <select id="provincia" required><option value="">Cargando...</option></select>
+                            </div>
+                            <div class="form-group" style="flex:1; min-width:160px;">
+                                <label for="partido" class="required">Partido / Depto</label>
+                                <select id="partido" required disabled><option value="">Elija Provincia...</option></select>
+                            </div>
+                            <div class="form-group" style="flex:1; min-width:160px;">
+                                <label for="ciudad" class="required">Localidad</label>
+                                <select id="ciudad" required disabled><option value="">Elija Partido...</option></select>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;">
+                            <div class="form-group" style="flex:1; min-width: 160px;">
+                                <label for="codigo_postal" class="required">Código postal</label>
+                                <input type="text" id="codigo_postal" required>
+                            </div>
+                            <div class="form-group" id="btn-calcular-envio-wrap" style="display:none;">
+                                <button type="button" class="btn btn-secondary" onclick="calcularEnvio()">Calcular envío</button>
+                            </div>
+                        </div>
 
-                <button type="submit" class="btn btn-block" style="margin-top: 20px; font-size: 18px;">Confirmar Pedido</button>
-            </form>
+                        <div id="opciones-envio-container" style="display:none; background:var(--color-surface); padding:16px; border-radius:var(--radius-control); margin-bottom:16px; border:1px solid var(--color-border);">
+                            <h4 style="margin-bottom:10px; font-size:15px;"><i class="fas fa-truck" aria-hidden="true"></i> Opciones de envío</h4>
+                            <div id="opciones-envio-lista"></div>
+                        </div>
+                    </div>
+
+                    <h3>Método de pago</h3>
+                    <div class="form-group">
+                        <label for="metodo_pago" class="required">Elegí cómo pagar</label>
+                        <select id="metodo_pago" required>
+                            <option value="mercadopago">Mercado Pago</option>
+                            <option value="transferencia">Transferencia Bancaria</option>
+                        </select>
+                    </div>
+
+                    <div id="datos-bancarios" style="display:none; background:var(--color-surface); padding:16px; border-radius:var(--radius-control); margin-top:16px; border:1px solid var(--color-border);">
+                        <h4 style="margin-bottom:12px; font-size:15px; color:var(--color-text);"><i class="fas fa-money-check-alt" aria-hidden="true"></i> Datos para la transferencia</h4>
+                        <div style="font-size:14px; color:var(--color-text-secondary); display:grid; gap:8px;">
+                            <div style="display:flex; justify-content:space-between; gap:8px;"><strong>Banco / Plataforma:</strong> <span id="b_banco">-</span></div>
+                            <div style="display:flex; justify-content:space-between; gap:8px;"><strong>Titular:</strong> <span id="b_titular">-</span></div>
+                            <div style="display:flex; justify-content:space-between; gap:8px;"><strong>CUIT / Identificación:</strong> <span id="b_cuit">-</span></div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;"><strong>CBU / CVU:</strong> <span id="b_cbu" style="font-family:monospace; background:#fff; padding:2px 6px; border-radius:4px; border:1px solid var(--color-border); color:var(--color-text);">-</span></div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;"><strong>Alias:</strong> <span id="b_alias" style="font-family:monospace; background:#fff; padding:2px 6px; border-radius:4px; border:1px solid var(--color-border); color:var(--color-text);">-</span></div>
+                        </div>
+                        <p style="margin-top:12px; font-size:13px; color:var(--color-text-secondary); border-top:1px dashed var(--color-border); padding-top:10px;">
+                            Te enviaremos estos datos también por correo al confirmar el pedido. Tu orden se procesará una vez acreditado el pago.
+                        </p>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block" style="margin-top: 24px; font-size: 16px;">Confirmar pedido</button>
+                </form>
+            </div>
+
+            <!-- Resumen del Pedido -->
+            <aside class="summary-section" aria-label="Resumen del pedido">
+                <h2>Resumen del pedido</h2>
+                <div id="checkout-items"></div>
+
+                <div class="summary-total" style="font-size: 16px; font-weight: 600;">
+                    <span>Subtotal</span>
+                    <span id="resumen-subtotal">$0.00</span>
+                </div>
+                <div class="summary-total" style="border-top: 1px solid var(--color-border); padding-top: 16px;">
+                    <span>Total a pagar</span>
+                    <span id="resumen-total">$0.00</span>
+                </div>
+                <p id="resumen-envio-nota" style="color: var(--color-text-secondary); font-size: 13px; margin-top: 12px; text-align: right;"></p>
+            </aside>
         </div>
-
-        <!-- Resumen del Pedido -->
-        <div class="summary-section">
-            <h2>Resumen del Pedido</h2>
-            <div id="checkout-items"></div>
-            
-            <div class="summary-total" style="font-size: 16px; margin-top: 20px;">
-                <span>Subtotal</span>
-                <span id="resumen-subtotal">$0.00</span>
-            </div>
-            <div class="summary-total" style="border-top: 2px solid var(--border); padding-top: 15px;">
-                <span>Total a Pagar</span>
-                <span id="resumen-total">$0.00</span>
-            </div>
-            <p id="resumen-envio-nota" style="color: #7f8c8d; font-size: 14px; margin-top: 15px; text-align: right; font-style: italic;"></p>
-            </div>
-        </div>
-    </div>
+    </main>
 
     <script src="/js/checkout.js"></script>
 </body>
