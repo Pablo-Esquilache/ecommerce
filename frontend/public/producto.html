@@ -3,92 +3,71 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Detalle del Producto | ElectroShop</title>
+    <title>Detalle del Producto | Tienda Online</title>
+    <link rel="icon" type="image/png" href="/img/logo.png">
     <link rel="stylesheet" href="/css/style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>
-        .product-detail-container { margin-top: 100px; display: flex; gap: 40px; margin-bottom: 60px; }
-        .product-gallery { flex: 1; }
-        .main-img { width: 100%; height: 400px; object-fit: contain; background: var(--white); border-radius: 8px; box-shadow: var(--shadow); margin-bottom: 20px;}
-        .thumbnails { display: flex; gap: 15px; }
-        .thumbnails img { width: 80px; height: 80px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 2px solid transparent; }
-        .thumbnails img:hover { border-color: var(--primary); }
-        .product-info-detail { flex: 1; background: var(--white); padding: 30px; border-radius: 8px; box-shadow: var(--shadow); }
-        h1 { font-size: 32px; margin-bottom: 10px; }
-        .price { font-size: 28px; color: var(--primary); font-weight: bold; margin-bottom: 20px; }
-        .stock-info { font-size: 14px; margin-bottom: 20px; color: var(--light-text); }
-        .description { font-size: 16px; line-height: 1.8; margin-bottom: 30px; }
-        .meta-data { margin-bottom: 30px; font-size: 14px; }
-        .meta-data p { margin-bottom: 5px; }
-        .add-to-cart-section { display: flex; gap: 20px; align-items: center; border-top: 1px solid var(--border); padding-top: 20px;}
-        .qty-input { width: 60px; padding: 10px; border: 1px solid var(--border); border-radius: 4px; text-align: center;}
-        
-        @media (max-width: 768px) {
-            .product-detail-container { flex-direction: column; }
-            .main-img { height: 300px; }
-        }
-    </style>
 </head>
 <body>
     <nav class="navbar">
         <div class="nav-container">
             <div class="logo">
-                <a href="/"><img src="/img/logo.png" alt="ElectroShop" style="height: 65px; display: block; margin: 5px 0;"></a>
+                <a href="/"><img src="/img/logo.png" alt="Logo de la Tienda"></a>
             </div>
-            <ul class="nav-links">
-                <li><a href="/">Volver a Inicio</a></li>
+            <ul class="nav-links" style="display:flex; position:static; flex-direction:row; border:none; box-shadow:none; padding:0;">
+                <li><a href="/">Volver al inicio</a></li>
             </ul>
             <div class="nav-icons">
-                <div class="cart-icon" onclick="toggleCart()">
-                    <i class="fas fa-shopping-cart"></i>
+                <button type="button" class="cart-icon" id="cart-trigger-btn" aria-label="Abrir carrito" onclick="toggleCart()">
+                    <i class="fas fa-shopping-cart" aria-hidden="true"></i>
                     <span id="cart-count">0</span>
-                </div>
+                </button>
             </div>
         </div>
     </nav>
 
     <main class="container product-detail-container" id="product-detail-content">
-        <!-- Renderizado dinámico desde JS -->
-        <h2>Cargando producto...</h2>
+        <p style="color: var(--color-text-secondary);">Cargando producto...</p>
     </main>
 
     <!-- Módulo de Carrito Lateral -->
-    <div class="side-cart" id="side-cart">
+    <aside class="side-cart" id="side-cart" role="dialog" aria-modal="true" aria-label="Carrito de compras" aria-hidden="true">
         <div class="cart-header">
-            <h3>Tu Carrito</h3>
-            <button class="close-cart" onclick="toggleCart()"><i class="fas fa-times"></i></button>
+            <h3>Tu carrito</h3>
+            <button type="button" class="close-cart" aria-label="Cerrar carrito" onclick="toggleCart()"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
         <div class="cart-items" id="cart-items"></div>
         <div class="cart-footer">
-            <div class="subtotal"><span>Subtotal:</span><span id="cart-subtotal">$0.00</span></div>
-            <button class="btn btn-block" onclick="goToCheckout()">Ir al Checkout</button>
+            <div class="subtotal"><span>Subtotal</span><span id="cart-subtotal">$0.00</span></div>
+            <button type="button" class="btn btn-primary btn-block" onclick="goToCheckout()">Ir a pagar</button>
         </div>
-    </div>
-    <div class="overlay" id="overlay" onclick="toggleCart()"></div>
+    </aside>
+    <div class="overlay" id="overlay" onclick="toggleCart(false)"></div>
 
-    
-    <!-- Botón Flotante Scroll Top -->
-    <button class="scroll-top-btn" id="scroll-top-btn" aria-label="Volver arriba" onclick="window.scrollTo({top:0, behavior:'smooth'})">
-        <i class="fas fa-arrow-up"></i>
+    <button type="button" class="scroll-top-btn" id="scroll-top-btn" aria-label="Volver arriba" onclick="window.scrollTo({top:0, behavior:'smooth'})">
+        <i class="fas fa-arrow-up" aria-hidden="true"></i>
     </button>
-    
+
     <script src="/js/main.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => {
             const urlParams = new URLSearchParams(window.location.search);
             const productId = urlParams.get('id');
+            const detailEl = document.getElementById('product-detail-content');
 
             if (!productId) {
-                document.getElementById('product-detail-content').innerHTML = `<h2>Producto no encontrado o enlace inválido.</h2>`;
+                detailEl.innerHTML = `<h2>Producto no encontrado o enlace inválido.</h2>`;
                 return;
             }
 
             try {
-                const res = await fetch(`/api/productos/${productId}`);
+                const res = await fetch(`/api/productos/${encodeURIComponent(productId)}`);
                 if (!res.ok) throw new Error("Producto no encontrado");
                 const p = await res.json();
-                
+
+                document.title = `${p.nombre || 'Producto'} | Tienda Online`;
+
                 const safeName = escapeHtml(p.nombre || 'Producto');
                 const safeDesc = escapeHtml(p.descripcion || '').replace(/\n/g, '<br>');
                 const safeCat = escapeHtml(p.categoria || '-');
@@ -96,9 +75,24 @@
                 const img1 = escapeHtml(p.imagen_1 || 'https://via.placeholder.com/600');
                 const img2Attr = p.imagen_2 ? `src="${escapeHtml(p.imagen_2)}" alt="${safeName} - imagen 2"` : 'style="display:none" alt=""';
                 const img3Attr = p.imagen_3 ? `src="${escapeHtml(p.imagen_3)}" alt="${safeName} - imagen 3"` : 'style="display:none" alt=""';
-                const maxQty = p.tipo_producto === 'digital' ? 99 : Math.max(1, Number(p.stock) || 1);
 
-                document.getElementById('product-detail-content').innerHTML = `
+                const esDigital = p.tipo_producto === 'digital';
+                const stockNum = Number(p.stock) || 0;
+                const sinStock = !esDigital && stockNum <= 0;
+                const maxQty = esDigital ? 99 : Math.max(1, stockNum);
+
+                let stockHtml = '';
+                if (esDigital) {
+                    stockHtml = `<span class="stock-badge in-stock"><i class="fas fa-check-circle" aria-hidden="true"></i> Disponible — Entrega digital</span>`;
+                } else if (sinStock) {
+                    stockHtml = `<span class="stock-badge out-stock"><i class="fas fa-times-circle" aria-hidden="true"></i> Sin stock</span>`;
+                } else if (stockNum <= 3) {
+                    stockHtml = `<span class="stock-badge low-stock"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> Últimas ${stockNum} unidades disponibles</span>`;
+                } else {
+                    stockHtml = `<span class="stock-badge in-stock"><i class="fas fa-check-circle" aria-hidden="true"></i> Hay stock (${stockNum} unidades)</span>`;
+                }
+
+                detailEl.innerHTML = `
                     <div class="product-gallery">
                         <img src="${img1}" alt="${safeName}" class="main-img" id="main-product-img">
                         <div class="thumbnails">
@@ -110,37 +104,40 @@
                     <div class="product-info-detail">
                         <h1>${safeName}</h1>
                         ${renderPriceHTML(p)}
-                        <p class="stock-info">${p.tipo_producto === 'digital' ? 'Disponibilidad: <strong>Entrega Digital Inmediata</strong>' : `Stock disponible: <strong>${Number(p.stock) || 0} unidades</strong>`}</p>
-                        
-                        <div class="description">
-                            ${safeDesc}
-                        </div>
-
-                        <div class="meta-data">
-                            <p><strong>ID:</strong> ${Number(p.id) || 0}</p>
-                            <p><strong>Categoría:</strong> <span style="text-transform:capitalize;">${safeCat}</span></p>
-                            <p><strong>Peso:</strong> ${p.peso ? escapeHtml(p.peso) + ' kg' : '-'}</p>
-                            <p><strong>Dimensiones:</strong> ${safeDim}</p>
-                        </div>
-                        ${p.tipo_producto === 'digital' 
-                            ? `<div style="background-color: #fcf6f5; padding: 15px; border-radius: 6px; margin-top: 15px; border-left: 4px solid var(--primary-color);">
-                                 <p style="color: #2c3e50; font-size: 14px; margin: 0;"><strong>ℹ️ Envío automático por Email</strong><br>El enlace de descarga llegará a tu correo al confirmarse el pago y <strong>tendrá una validez de 7 días</strong> por seguridad.</p>
-                               </div>`
-                            : `<p style="color: #7f8c8d; font-size: 14px; margin-top: 10px; font-style: italic;">El envío se cotiza o coordina en el checkout.</p>`
-                        }
+                        ${stockHtml}
 
                         <div class="add-to-cart-section">
                             <label for="detail-qty" class="sr-only">Cantidad</label>
-                            <input type="number" id="detail-qty" class="qty-input" value="1" min="1" max="${maxQty}">
-                            <button class="btn" id="btn-add-detail">
-                                <i class="fas fa-cart-plus"></i> Agregar al Carrito
+                            <input type="number" id="detail-qty" class="qty-input" value="1" min="1" max="${maxQty}" ${sinStock ? 'disabled' : ''}>
+                            <button type="button" class="btn btn-primary" id="btn-add-detail" ${sinStock ? 'disabled' : ''}>
+                                <i class="fas fa-cart-plus" aria-hidden="true"></i> ${sinStock ? 'Sin stock' : 'Agregar al carrito'}
                             </button>
+                        </div>
+
+                        ${esDigital
+                            ? `<div class="shipping-info-box">
+                                 <strong><i class="fas fa-envelope" aria-hidden="true"></i> Envío automático por email</strong><br>
+                                 Recibirás el enlace de descarga al confirmarse el pago (válido por 7 días por seguridad).
+                               </div>`
+                            : `<div class="shipping-info-box">
+                                 <strong><i class="fas fa-truck" aria-hidden="true"></i> Envío</strong><br>
+                                 El costo y método de envío se confirman en el paso de pago.
+                               </div>`
+                        }
+
+                        <div class="description">${safeDesc}</div>
+
+                        <div class="meta-data">
+                            <p><strong>Categoría:</strong> <span style="text-transform:capitalize;">${safeCat}</span></p>
+                            <p><strong>Código:</strong> #${Number(p.id) || 0}</p>
+                            ${!esDigital ? `<p><strong>Peso:</strong> ${p.peso ? escapeHtml(p.peso) + ' kg' : '-'}</p>` : ''}
+                            ${!esDigital ? `<p><strong>Dimensiones:</strong> ${safeDim}</p>` : ''}
                         </div>
                     </div>
                 `;
 
                 const btnAdd = document.getElementById('btn-add-detail');
-                if (btnAdd) {
+                if (btnAdd && !sinStock) {
                     btnAdd.addEventListener('click', () => {
                         agregarMultipleAlCarrito(
                             p.id,
@@ -152,18 +149,16 @@
                         );
                     });
                 }
-
-            } catch(e) {
-                document.getElementById('product-detail-content').innerHTML = `<h2>Error: ${escapeHtml(e.message)}</h2>`;
+            } catch (e) {
+                detailEl.innerHTML = `<h2>Error: ${escapeHtml(e.message)}</h2>`;
             }
         });
 
         function agregarMultipleAlCarrito(id, nombre, precio, precio_usd, img, tipo_producto) {
             const qtyInput = document.getElementById('detail-qty');
             if (!qtyInput) return;
-            const cant = parseInt(qtyInput.value) || 1;
-            
-            // Función expuesta por main.js pero readaptada para sumar n cantidad
+            const cant = Math.max(1, parseInt(qtyInput.value, 10) || 1);
+
             let itemExistente = carrito.find(item => item.id === id);
             if (itemExistente) {
                 itemExistente.cantidad += cant;
@@ -171,7 +166,7 @@
                 carrito.push({ id, nombre, precio, precio_usd, img, tipo_producto, cantidad: cant });
             }
             saveCart();
-            toggleCart();
+            toggleCart(true);
         }
     </script>
 </body>

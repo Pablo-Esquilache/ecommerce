@@ -292,13 +292,20 @@ function renderSeccionProductos(parentContainer, titulo, productos, currentPage,
     const paginatedItems = productos.slice(start, start + itemsPerPageMain);
 
     paginatedItems.forEach(prod => {
-        const img = prod.imagen_1 || 'https://via.placeholder.com/250';
-        const card = document.createElement('div');
+        const img = prod.imagen_1 || 'https://via.placeholder.com/400';
+        const card = document.createElement('article');
         card.className = 'producto-card';
         const safeName = escapeHtml(prod.nombre);
+        const sinStock = prod.tipo_producto !== 'digital' && Number(prod.stock) <= 0;
+        const hasDiscount = globalConfig && globalConfig.descuento_activo && Number(globalConfig.descuento_porcentaje) > 0;
+        const discountBadge = hasDiscount
+            ? `<span class="badge-discount">-${Math.round(Number(globalConfig.descuento_porcentaje))}% OFF</span>`
+            : '';
+
         card.innerHTML = `
-            <a href="/producto.html?id=${prod.id}" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; height: 100%;">
+            <a href="/producto.html?id=${Number(prod.id) || 0}" class="producto-card-link">
                 <div class="producto-img-container">
+                    ${discountBadge}
                     <img src="${escapeHtml(img)}" alt="${safeName}" loading="lazy">
                 </div>
                 <div class="producto-info">
@@ -306,14 +313,14 @@ function renderSeccionProductos(parentContainer, titulo, productos, currentPage,
                     ${renderPriceHTML(prod)}
                 </div>
             </a>
-            <div style="padding: 0 20px 20px;">
-                <button type="button" class="btn btn-block btn-add">
-                    Agregar al Carrito
+            <div class="producto-card-actions">
+                <button type="button" class="btn btn-secondary btn-add" ${sinStock ? 'disabled' : ''}>
+                    ${sinStock ? 'Sin stock' : 'Agregar al carrito'}
                 </button>
             </div>
         `;
         const addBtn = card.querySelector('.btn-add');
-        if (addBtn) {
+        if (addBtn && !sinStock) {
             addBtn.addEventListener('click', () => {
                 agregarAlCarrito(
                     prod.id,
@@ -392,11 +399,59 @@ function filtrarProductos() {
     renderProductos(filtrados);
 }
 
-// --- Carrito Logic ---
-function toggleCart() {
-    document.getElementById('side-cart').classList.toggle('open');
-    document.getElementById('overlay').classList.toggle('open');
+// --- Carrito Logic (accesible: Escape + trampa de foco + devolución de foco) ---
+let lastFocusedBeforeCart = null;
+
+function toggleCart(forceState) {
+    const sideCart = document.getElementById('side-cart');
+    const overlay = document.getElementById('overlay');
+    if (!sideCart || !overlay) return;
+
+    const willOpen = typeof forceState === 'boolean'
+        ? forceState
+        : !sideCart.classList.contains('open');
+
+    if (willOpen) {
+        lastFocusedBeforeCart = document.activeElement;
+        sideCart.classList.add('open');
+        overlay.classList.add('open');
+        sideCart.setAttribute('aria-hidden', 'false');
+        const closeBtn = sideCart.querySelector('.close-cart');
+        if (closeBtn) closeBtn.focus();
+    } else {
+        sideCart.classList.remove('open');
+        overlay.classList.remove('open');
+        sideCart.setAttribute('aria-hidden', 'true');
+        if (lastFocusedBeforeCart && typeof lastFocusedBeforeCart.focus === 'function') {
+            lastFocusedBeforeCart.focus();
+        }
+    }
 }
+
+document.addEventListener('keydown', (e) => {
+    const sideCart = document.getElementById('side-cart');
+    if (!sideCart || !sideCart.classList.contains('open')) return;
+
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        toggleCart(false);
+        return;
+    }
+
+    if (e.key === 'Tab') {
+        const focusables = sideCart.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])');
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+        }
+    }
+});
 
 function agregarAlCarrito(id, nombre, precio, precio_usd, img, tipo_producto) {
     const itemExistente = carrito.find(item => item.id === id);
@@ -654,17 +709,17 @@ function renderPriceHTML(prod) {
     if (isUSD && priceUSD > 0) {
         return `
             <p class="producto-precio">
-                ${hasDiscount ? `<del style="color:#999; font-size:14px; margin-right:5px;">USD $${priceUSD.toFixed(2)}</del>` : ''}
-                <span style="color:#e74c3c; font-weight:bold; font-size: 1.2em;">USD $${finalUSD}</span>
-                <span style="display:block; color:#7f8c8d; font-size:0.85em; margin-top:2px;">(ARS $${finalARS})</span>
+                ${hasDiscount ? `<del class="precio-original">USD $${priceUSD.toFixed(2)}</del>` : ''}
+                <span class="precio-actual">USD $${finalUSD}</span>
+                <span class="precio-secundario">(ARS $${finalARS})</span>
             </p>
         `;
     } else {
         return `
             <p class="producto-precio">
-                ${hasDiscount ? `<del style="color:#999; font-size:14px; margin-right:5px;">$${priceARS.toFixed(2)}</del>` : ''}
-                <span style="color:#e74c3c; font-weight:bold; font-size: 1.2em;">$${finalARS}</span>
-                ${priceUSD > 0 ? `<span style="display:inline-block; color:#7f8c8d; font-size:0.85em; margin-left:5px;">(USD $${finalUSD})</span>` : ''}
+                ${hasDiscount ? `<del class="precio-original">$${priceARS.toFixed(2)}</del>` : ''}
+                <span class="precio-actual">$${finalARS}</span>
+                ${priceUSD > 0 ? `<span class="precio-secundario">(USD $${finalUSD})</span>` : ''}
             </p>
         `;
     }
@@ -757,6 +812,23 @@ async function loadCategoriasMenu() {
         card.appendChild(info);
         cGrid.appendChild(card);
       });
+
+      // Hasta 4 categorías fijas; con más de 4, modo carrusel manual con flechas en desktop
+      const prevBtn = document.getElementById('cat-prev-btn');
+      const nextBtn = document.getElementById('cat-next-btn');
+      if (categorias.length > 4) {
+        cGrid.classList.add('is-carousel');
+        if (prevBtn && nextBtn) {
+          prevBtn.style.display = '';
+          nextBtn.style.display = '';
+          prevBtn.onclick = () => cGrid.scrollBy({ left: -280, behavior: 'smooth' });
+          nextBtn.onclick = () => cGrid.scrollBy({ left: 280, behavior: 'smooth' });
+        }
+      } else {
+        cGrid.classList.remove('is-carousel');
+        if (prevBtn) prevBtn.style.display = 'none';
+        if (nextBtn) nextBtn.style.display = 'none';
+      }
     } else if (cGrid) {
       const catSec = document.querySelector('.categorias-cards-section');
       if (catSec) catSec.style.display = 'none';
